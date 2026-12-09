@@ -1,0 +1,284 @@
+/* Colors are defined once here as variables, then reused everywhere.
+   The dark set applies automatically when the device is in dark mode. */
+:root {
+  --bg: #eef2f6;
+  --card: #ffffff;
+  --text: #1b2430;
+  --muted: #5b6776;
+  --line: #dde3ea;
+  --accent: #2563d9;
+  --accent-soft: #e3ecfc;
+  --danger: #c0352b;
+  --warn-bg: #fff4d6;
+  --warn-text: #7a5400;
+  --shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 4px 16px rgb(0 0 0 / 0.06);
+  --radius: 14px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1319;
+    --card: #17202a;
+    --text: #e6edf3;
+    --muted: #93a1b0;
+    --line: #2a3541;
+    --accent: #6ea4ff;
+    --accent-soft: #1d2d45;
+    --danger: #ff7b70;
+    --warn-bg: #3a2f12;
+    --warn-text: #f3d27a;
+    --shadow: 0 1px 3px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.3);
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; } /* make "hidden" win over display rules below */
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+button { font: inherit; color: inherit; }
+a { color: var(--accent); }
+.muted { color: var(--muted); }
+.small { font-size: 0.875rem; }
+.error { color: var(--danger); }
+
+/* ---------- Top bar ---------- */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+
+.place-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  padding: 6px 10px;
+  margin-left: -10px;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.place-btn:hover { background: var(--accent-soft); }
+.place-text { display: flex; flex-direction: column; min-width: 0; }
+.place-name { font-size: 1.25rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.place-sub { font-size: 0.85rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chev { color: var(--muted); }
+
+.actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+.btn {
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.link { border: 0; background: none; color: var(--accent); font-weight: 600; padding: 4px 8px; }
+.btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+/* On narrow screens (phones), the shortcut buttons show just their icons. */
+@media (max-width: 700px) {
+  .btn .label { display: none; }
+}
+
+/* ---------- Location panel ---------- */
+
+.panel {
+  position: fixed;
+  top: 64px;
+  left: 16px;
+  z-index: 20;
+  width: min(460px, calc(100% - 32px));
+  max-height: calc(100vh - 88px);
+  overflow-y: auto;
+  padding: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.search { display: flex; gap: 8px; }
+.search input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.list { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
+.list:empty { display: none; }
+.list-title { margin: 14px 0 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+
+.row { display: flex; align-items: center; border-radius: 10px; }
+.row:hover { background: var(--accent-soft); }
+.row.active { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.row-icon { width: 1.4em; text-align: center; color: var(--muted); }
+.row-text { display: flex; flex-direction: column; min-width: 0; }
+.row-name { font-weight: 600; }
+.row-detail { font-size: 0.85rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-action {
+  flex-shrink: 0;
+  margin-right: 6px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.row-action:hover { background: var(--card); color: var(--accent); }
+.row-action.delete:hover { color: var(--danger); }
+
+/* ---------- Cards ---------- */
+
+main {
+  display: grid;
+  gap: 16px;
+  max-width: 1100px;
+  margin: 16px auto;
+  padding: 0 16px;
+}
+
+.card {
+  min-width: 0; /* lets the forecast row scroll inside the card instead of stretching the page */
+  padding: 18px;
+  background: var(--card);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.card-title { margin: 0 0 12px; font-size: 1rem; color: var(--muted); font-weight: 600; }
+/* ---------- Current conditions ---------- */
+
+.current { display: grid; gap: 18px; }
+@media (min-width: 860px) {
+  .current.has-data { grid-template-columns: minmax(260px, 1fr) 2fr; align-items: start; }
+}
+
+.hero { display: flex; align-items: center; gap: 16px; }
+.hero img { width: 86px; height: 86px; border-radius: 12px; }
+.hero-temp { font-size: 4rem; font-weight: 300; line-height: 1; }
+.hero-text { font-size: 1.15rem; margin-top: 4px; }
+.source { margin-top: 4px; font-size: 0.85rem; color: var(--muted); }
+.source.station { margin-top: 12px; color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+.stat {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.stat-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.stat-value { font-size: 1.2rem; font-weight: 600; margin-top: 2px; }
+.stat-sub { font-size: 0.82rem; color: var(--muted); }
+
+.metar { grid-column: 1 / -1; font-size: 0.85rem; }
+.metar summary { cursor: pointer; color: var(--muted); }
+.metar code { display: block; margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--bg); white-space: pre-wrap; word-break: break-word; }
+
+/* ---------- Forecast ---------- */
+
+.days {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(118px, 1fr);
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: none;
+  cursor: pointer;
+  text-align: center;
+}
+.day:hover, .day.open { border-color: var(--accent); background: var(--accent-soft); }
+.day-name { font-weight: 650; }
+.day-icon { width: 56px; height: 56px; border-radius: 10px; }
+.day-temps { display: flex; gap: 10px; font-size: 1.15rem; }
+.hi { font-weight: 650; }
+.lo { color: var(--muted); }
+.day-pop { font-size: 0.85rem; color: var(--accent); min-height: 1.2em; }
+.day-short { font-size: 0.82rem; color: var(--muted); }
+
+.day-detail { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 12px; }
+.day-detail h3 { margin: 0 0 4px; font-size: 1rem; }
+.day-detail p { margin: 0; }
+
+/* ---------- Footer and messages ---------- */
+
+footer { max-width: 1100px; margin: 0 auto 24px; padding: 0 16px; font-size: 0.82rem; color: var(--muted); }
+footer p { margin: 4px 0; }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  z-index: 30;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: #1f2933;
+  color: #fff;
+  box-shadow: var(--shadow);
+}
+.toast .btn.link { color: #8fb8ff; }

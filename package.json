@@ -1,0 +1,9 @@
+{
+  "name": "weather-display",
+  "private": true,
+  "description": "Ad-free GPS-following weather display (NWS + aviation weather)",
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs"
+  }
+}

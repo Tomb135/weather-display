@@ -1,0 +1,8 @@
+node_modules/
+
+# Private settings (Tempest token and station ID). Never commit these.
+.tempest.json
+.secrets*
+*.local.json
+.DS_Store
+Thumbs.db

@@ -1,0 +1,410 @@
+// The conductor: keeps track of what's on screen, decides when to fetch, and wires up the buttons.
+//
+// Flow for any location:
+//   showPlace() → nws.getPoint() → refreshObs() + refreshForecast() → render
+// A timer then refreshes observations every 10 minutes and the forecast every 30.
+
+import * as store from './locations.js';
+import * as nws from './nws.js';
+import { getTempestConditions } from './tempest.js';
+import { searchPlaces } from './geocode.js';
+import { watchPosition } from './gps.js';
+import { distanceKm } from './units.js';
+import * as ui from './render.js';
+
+const OBS_EVERY_MS = 10 * 60 * 1000;
+const TEMPEST_EVERY_MS = 2 * 60 * 1000; // the home station reports every minute
+const FORECAST_EVERY_MS = 30 * 60 * 1000;
+const MOVED_KM = 3.2; // ~2 miles: GPS moves less than this don't trigger a reload
+
+// The home Tempest station. Its readings come through our local server (/api/tempest), which
+// holds the private token. If Tempest can't be reached, Home falls back to NWS weather for the
+// town. Town center only here: never put the actual home address or coordinates in this repo.
+const HOME = {
+  name: 'Durango Tempest',
+  detail: 'Your Tempest station · Durango, CO',
+  lat: 37.2753,
+  lon: -107.8801,
+};
+
+const state = {
+  // What you chose: { kind: 'gps' } (follow My location), { kind: 'saved', id }, or { kind: 'search' }
+  // (a looked-up place). Only 'gps' follows position updates; 'search' isn't remembered across reloads.
+  selection: store.getSelection(),
+  place: null, // on screen: { kind: 'gps'|'saved'|'search', id?, name, detail, lat, lon, near }
+  gps: null,
+  gpsMessage: '',
+  point: null,
+  obs: null,
+  grid: null,
+  forecast: null,
+  obsTriedAt: 0,
+  forecastTriedAt: 0,
+  failed: false,
+  openDay: null,
+  windUnit: readPref('wd.windUnit', 'mph'),
+  load: 0, // bumps for every new place, so a slow answer for an old place gets ignored
+};
+
+function readPref(key, fallback) {
+  try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
+}
+function writePref(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* storage blocked: fine */ }
+}
+
+// ---------- Drawing helpers ----------
+
+function drawHeader() {
+  ui.renderHeader(state.place, state.gps);
+  // Highlight the shortcut button for what's on screen.
+  document.getElementById('homeBtn').classList.toggle('active', state.place?.kind === 'home');
+  document.getElementById('hereBtn').classList.toggle('active', state.selection.kind === 'gps');
+}
+function drawPanel() {
+  ui.renderLocationList(
+    { saved: store.listSaved(), place: state.place, gps: state.gps, gpsMessage: state.gpsMessage },
+    { selectGps, selectSaved, deleteSaved },
+  );
+}
+function drawCurrent() {
+  if (state.obs) {
+    ui.renderCurrent(state.obs, state.grid, {
+      windUnit: state.windUnit,
+      isGps: state.place?.kind === 'gps',
+      place: state.place,
+      gps: state.gps,
+    });
+  }
+}
+function drawForecast() {
+  if (!state.forecast) return;
+  const days = nws.groupDays(state.forecast.periods, 5);
+  ui.renderForecast(days, state.point?.timeZone, state.openDay, (i) => {
+    state.openDay = state.openDay === i ? null : i;
+    drawForecast();
+  });
+}
+function drawStatus() {
+  ui.renderStatus({ obs: state.obs, forecast: state.forecast, timeZone: state.point?.timeZone, failed: state.failed });
+}
+
+// ---------- Loading weather ----------
+
+function showPlace(place) {
+  Object.assign(state, {
+    place, point: null, obs: null, grid: null, forecast: null,
+    obsTriedAt: 0, forecastTriedAt: 0, failed: false, openDay: null,
+  });
+  state.load++;
+  drawHeader();
+  drawPanel();
+  drawStatus();
+  ui.renderCurrentMessage('Loading current conditions…');
+  ui.renderForecastMessage('Loading forecast…');
+  loadPoint();
+}
+
+async function loadPoint() {
+  const load = state.load;
+  const place = state.place;
+  try {
+    const point = await nws.getPoint(place.lat, place.lon);
+    if (load !== state.load) return;
+    state.point = point;
+    place.near = point.city ? `${point.city}, ${point.state}` : '';
+    if (place.detail === 'Coordinates' && place.near) place.detail = `Coordinates · near ${place.near}`;
+    drawHeader();
+    drawPanel();
+  } catch (err) {
+    if (load !== state.load) return;
+    ui.renderCurrentMessage(err.message, true);
+    ui.renderForecastMessage(err.message, true);
+    return; // the timer will try again
+  }
+  refreshObs();
+  refreshForecast();
+}
+
+/** Current conditions for the place on screen. Home uses the Tempest, with NWS as a fallback. */
+async function getObservation() {
+  const place = state.place;
+  if (place.kind === 'home') {
+    try {
+      const obs = await getTempestConditions(place);
+      place.detail = HOME.detail;
+      return obs;
+    } catch (err) {
+      place.detail = `Tempest unavailable (${err.message.replace(/\.$/, '')}) · NWS weather for Durango, CO`;
+    } finally {
+      drawHeader();
+    }
+  }
+  return nws.getCurrentConditions(state.point, place.lat, place.lon);
+}
+
+async function refreshObs() {
+  const load = state.load;
+  state.obsTriedAt = Date.now();
+  try {
+    const obs = await getObservation();
+    if (load !== state.load) return;
+    state.obs = obs;
+    state.failed = false;
+    drawCurrent();
+  } catch (err) {
+    if (load !== state.load) return;
+    if (state.obs) state.failed = true; // keep showing the last good report
+    else ui.renderCurrentMessage(err.message, true);
+  }
+  drawStatus();
+}
+
+async function refreshForecast() {
+  const load = state.load;
+  state.forecastTriedAt = Date.now();
+  const [forecast, grid] = await Promise.allSettled([
+    nws.getForecast(state.point.forecastUrl),
+    nws.getGridNow(state.point.gridUrl),
+  ]);
+  if (load !== state.load) return;
+  if (forecast.status === 'fulfilled') {
+    state.forecast = forecast.value;
+    drawForecast();
+  } else if (state.forecast) {
+    state.failed = true;
+  } else {
+    ui.renderForecastMessage(forecast.reason.message, true);
+  }
+  if (grid.status === 'fulfilled') {
+    state.grid = grid.value;
+    drawCurrent(); // the grid supplies the elevation label and the forecast sky cover
+  }
+  drawStatus();
+}
+
+/** Runs every minute: refreshes what's due, retries after failures, and updates "x min ago". */
+function tick() {
+  if (!state.place) return;
+  const now = Date.now();
+  if (!state.point) {
+    if (now - state.obsTriedAt > 60000) { state.obsTriedAt = now; loadPoint(); }
+    return;
+  }
+  const obsEvery = state.obs?.source === 'tempest' ? TEMPEST_EVERY_MS : OBS_EVERY_MS;
+  if (now - state.obsTriedAt > (state.obs ? obsEvery : 60000)) refreshObs();
+  if (now - state.forecastTriedAt > (state.forecast ? FORECAST_EVERY_MS : 60000)) refreshForecast();
+  drawCurrent();
+  drawStatus();
+}
+
+// ---------- GPS ----------
+
+const gpsPlace = (fix) => ({ kind: 'gps', name: 'My location', detail: '', lat: fix.lat, lon: fix.lon });
+
+function onGpsFix(fix) {
+  state.gps = fix;
+  state.gpsMessage = '';
+  if (state.selection.kind === 'gps') {
+    const p = state.place;
+    if (!p || p.kind !== 'gps' || distanceKm(p, fix) > MOVED_KM) {
+      showPlace(gpsPlace(fix));
+      return;
+    }
+  }
+  drawHeader(); // "N mi DIR of you" depends on this fix
+  drawCurrent();
+  drawPanel();
+}
+
+function onGpsError(message) {
+  state.gpsMessage = message;
+  if (state.selection.kind === 'gps' && !state.place) {
+    ui.renderCurrentMessage(message, true);
+    ui.renderForecastMessage('Tap the location name at the top to search for a place or pick a saved one.');
+  }
+  drawPanel();
+}
+
+// ---------- Location actions ----------
+
+function selectGps() {
+  state.selection = { kind: 'gps' };
+  store.setSelection(state.selection);
+  closePanel();
+  if (state.gps) {
+    showPlace(gpsPlace(state.gps));
+  } else {
+    // No fix yet: clear the previous place's data so nothing stale stays on screen.
+    Object.assign(state, { place: null, point: null, obs: null, grid: null, forecast: null, failed: false });
+    state.load++;
+    drawHeader();
+    drawStatus();
+    ui.renderCurrentMessage(state.gpsMessage || 'Finding your location…', Boolean(state.gpsMessage));
+    ui.renderForecastMessage('');
+  }
+}
+
+function selectHome() {
+  state.selection = { kind: 'home' };
+  store.setSelection(state.selection);
+  closePanel();
+  showPlace({ kind: 'home', ...HOME });
+}
+
+function selectSaved(id) {
+  const loc = store.getSaved(id);
+  if (!loc) return;
+  state.selection = { kind: 'saved', id };
+  store.setSelection(state.selection);
+  closePanel();
+  showPlace({ kind: 'saved', id, name: loc.name, detail: loc.detail, lat: loc.lat, lon: loc.lon });
+}
+
+function viewResult(result) {
+  const existing = store.findSavedNear(result.lat, result.lon);
+  if (existing) return selectSaved(existing.id);
+  closePanel();
+  state.selection = { kind: 'search' }; // stop following My location while you look at this place
+  showPlace({ kind: 'search', name: result.name, detail: result.detail, lat: result.lat, lon: result.lon });
+}
+
+function saveResult(result) {
+  try {
+    const entry = store.saveLocation(result);
+    ui.toast(`Saved ${entry.name}`);
+    selectSaved(entry.id);
+  } catch (err) {
+    ui.toast(err.message);
+  }
+}
+
+/** The ☆ Save button in the top bar: saves the place currently on screen. */
+function saveCurrentPlace() {
+  const p = state.place;
+  if (!p || p.kind !== 'search') return;
+  try {
+    const entry = store.saveLocation(p);
+    Object.assign(p, { kind: 'saved', id: entry.id });
+    state.selection = { kind: 'saved', id: entry.id };
+    store.setSelection(state.selection);
+    drawHeader();
+    drawPanel();
+    ui.toast(`Saved ${entry.name}`);
+  } catch (err) {
+    ui.toast(err.message);
+  }
+}
+
+function deleteSaved(id) {
+  const undo = store.deleteLocation(id);
+  if (!undo) return;
+  const wasOnScreen = state.place?.kind === 'saved' && state.place.id === id;
+  if (wasOnScreen) {
+    // Keep showing its weather, just as an unsaved place.
+    state.place.kind = 'search';
+    delete state.place.id;
+  }
+  if (state.selection.kind === 'saved' && state.selection.id === id) {
+    store.setSelection({ kind: 'gps' }); // next time the app opens, start on My location
+    // ...but for now keep showing the deleted place instead of jumping to My location.
+    state.selection = wasOnScreen ? { kind: 'search' } : { kind: 'gps' };
+  }
+  drawHeader();
+  drawPanel();
+  ui.toast(`Deleted ${undo.entry.name}`, {
+    label: 'Undo',
+    onclick: () => {
+      store.undoDelete(undo);
+      const p = state.place;
+      if (p?.kind === 'search' && p.lat === undo.entry.lat && p.lon === undo.entry.lon) {
+        Object.assign(p, { kind: 'saved', id: undo.entry.id });
+        state.selection = { kind: 'saved', id: undo.entry.id };
+        store.setSelection(state.selection);
+      }
+      drawHeader();
+      drawPanel();
+    },
+  });
+}
+
+// ---------- Panel and search ----------
+
+const panel = document.getElementById('panel');
+const placeBtn = document.getElementById('placeBtn');
+const searchInput = document.getElementById('searchInput');
+
+function openPanel() {
+  drawPanel();
+  panel.hidden = false;
+  placeBtn.setAttribute('aria-expanded', 'true');
+  searchInput.focus();
+}
+function closePanel() {
+  panel.hidden = true;
+  placeBtn.setAttribute('aria-expanded', 'false');
+}
+
+let searchSeq = 0;
+async function runSearch(query) {
+  const seq = ++searchSeq;
+  if (!query.trim()) { ui.renderSearchResults([], {}); return; }
+  ui.renderSearchMessage('Searching…');
+  try {
+    const results = await searchPlaces(query);
+    if (seq !== searchSeq) return;
+    if (results.length) ui.renderSearchResults(results, { view: viewResult, save: saveResult });
+    else ui.renderSearchMessage('No US matches. Try a town, ZIP code, airport ID (KPHX) or "lat, lon".');
+  } catch (err) {
+    if (seq === searchSeq) ui.renderSearchMessage(err.message);
+  }
+}
+
+// ---------- Start-up ----------
+
+function init() {
+  placeBtn.addEventListener('click', () => (panel.hidden ? openPanel() : closePanel()));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel(); });
+  document.addEventListener('click', (e) => {
+    if (!panel.hidden && !panel.contains(e.target) && !placeBtn.contains(e.target)) closePanel();
+  });
+  document.getElementById('searchForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    runSearch(searchInput.value);
+  });
+  document.getElementById('saveBtn').addEventListener('click', saveCurrentPlace);
+  document.getElementById('homeBtn').addEventListener('click', selectHome);
+  document.getElementById('hereBtn').addEventListener('click', selectGps);
+
+  const unitBtn = document.getElementById('unitBtn');
+  unitBtn.textContent = state.windUnit;
+  unitBtn.addEventListener('click', () => {
+    state.windUnit = state.windUnit === 'mph' ? 'kt' : 'mph';
+    writePref('wd.windUnit', state.windUnit);
+    unitBtn.textContent = state.windUnit;
+    drawCurrent();
+  });
+
+  document.getElementById('refreshBtn').addEventListener('click', () => {
+    if (!state.place) return;
+    if (!state.point) loadPoint();
+    else { refreshObs(); refreshForecast(); }
+  });
+
+  setInterval(tick, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+
+  if (state.selection.kind === 'saved') {
+    selectSaved(state.selection.id);
+  } else if (state.selection.kind === 'home') {
+    selectHome();
+  } else {
+    drawHeader();
+    ui.renderCurrentMessage('Finding your location…');
+    ui.renderForecastMessage('');
+  }
+  drawPanel();
+  watchPosition(onGpsFix, onGpsError);
+}
+
+init();

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Weather Display</title>
+    <link rel="stylesheet" href="css/style.css" />
+    <!-- type="module" lets the JavaScript files import from each other -->
+    <script type="module" src="js/app.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <button id="placeBtn" class="place-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="panel">
+        <span class="place-text">
+          <span id="placeName" class="place-name">Weather</span>
+          <span id="placeSub" class="place-sub"></span>
+        </span>
+        <span class="chev" aria-hidden="true">▾</span>
+      </button>
+      <div class="actions">
+        <button id="saveBtn" class="btn" type="button" hidden>☆ Save</button>
+        <button id="homeBtn" class="btn" type="button" title="Home Tempest station (Durango)"><span aria-hidden="true">🏠</span><span class="label"> Durango Tempest</span></button>
+        <button id="hereBtn" class="btn" type="button" title="Current location"><span aria-hidden="true">📍</span><span class="label"> Current Location</span></button>
+        <button id="unitBtn" class="btn" type="button" title="Switch wind units">mph</button>
+        <button id="refreshBtn" class="btn" type="button" title="Refresh now" aria-label="Refresh now">⟳</button>
+      </div>
+    </header>
+
+    <!-- Location picker: opens when you tap the place name -->
+    <div id="panel" class="panel" role="dialog" aria-label="Locations" hidden>
+      <form id="searchForm" class="search" role="search">
+        <input id="searchInput" type="search" placeholder="Town, ZIP, airport (KPHX) or lat, lon" autocomplete="off" aria-label="Search for a place" />
+        <button class="btn primary" type="submit">Search</button>
+      </form>
+      <div id="searchResults" class="list"></div>
+      <h2 class="list-title">Locations</h2>
+      <div id="locList" class="list"></div>
+    </div>
+
+    <main>
+      <section id="current" class="card current" aria-live="polite"></section>
+
+      <section class="card">
+        <h2 class="card-title">Forecast</h2>
+        <div id="forecast" class="days"></div>
+        <div id="dayDetail" class="day-detail" hidden></div>
+      </section>
+    </main>
+
+    <footer>
+      <p id="status"></p>
+      <p class="credits">
+        Weather: <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> ·
+        Place search: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> ·
+        Home station: <a href="https://tempestwx.com/" target="_blank" rel="noopener">Tempest</a>
+      </p>
+    </footer>
+
+    <div id="toast" class="toast" role="status" hidden></div>
+  </body>
+</html>
