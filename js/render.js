@@ -6,6 +6,7 @@
 import {
   cToF, fmtTempF, fmtSpeed, compass, compass8, fmtInt, mToMiles, mmToIn, paToInHg, kmToMiles, distanceKm, bearingDeg,
 } from './units.js';
+import { sunTimes } from './sun.js';
 
 export function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
@@ -99,11 +100,13 @@ function cloudsStat(layers) {
 }
 
 function windStat(obs, unit) {
+  // \u00A0 is a space that can't break: "ESE 108°" and "3 mph" each stay in one piece.
+  const keep = (text) => text.replaceAll(' ', '\u00A0');
   if (obs.windKmh == null) return { value: '—' };
   if (Math.round(obs.windKmh) === 0) return { value: 'Calm' };
   const dir = obs.windDir == null ? 'Variable' : `${compass(obs.windDir)} ${String(Math.round(obs.windDir)).padStart(3, '0')}°`;
   return {
-    value: `${dir} ${fmtSpeed(obs.windKmh, unit)}`,
+    value: `${keep(dir)} ${keep(fmtSpeed(obs.windKmh, unit))}`,
     sub: obs.gustKmh ? `Gusts ${fmtSpeed(obs.gustKmh, unit)}` : 'No gusts reported',
   };
 }
@@ -214,7 +217,21 @@ function stationWhere(s, place, gps) {
   return parts;
 }
 
-export function renderCurrent(obs, grid, { windUnit, isGps, place, gps }) {
+/** Sunrise, sunset and day length for the place on screen, in that place's own time zone. */
+function sunBlock(place, timeZone) {
+  if (!place || !timeZone) return null;
+  const sun = sunTimes(place.lat, place.lon, timeZone);
+  if (!sun) return null;
+  const time = (d) => new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone }).format(d);
+  const zone = fmtTime(sun.rise, timeZone).split(' ').pop();
+  const minutes = Math.round((sun.set - sun.rise) / 60000);
+  return h('div', { class: 'sun' },
+    h('div', { class: 'sun-row' }, h('span', { class: 'sun-label' }, 'Sunrise'), h('span', { class: 'sun-time' }, time(sun.rise))),
+    h('div', { class: 'sun-row' }, h('span', { class: 'sun-label' }, 'Sunset'), h('span', { class: 'sun-time' }, time(sun.set))),
+    h('div', { class: 'sun-note' }, `Daylight ${Math.floor(minutes / 60)} h ${minutes % 60} min · ${zone}`));
+}
+
+export function renderCurrent(obs, grid, { windUnit, isGps, place, gps, timeZone }) {
   const s = obs.station;
   const tempF = obs.tempC != null ? cToF(obs.tempC) : null;
   const dewF = obs.dewC != null ? cToF(obs.dewC) : null;
@@ -226,17 +243,21 @@ export function renderCurrent(obs, grid, { windUnit, isGps, place, gps }) {
     s.type,
     ...stationWhere(s, place, gps),
     elevationText(s.elevationM, grid?.elevationM, isGps, place?.name),
-    `observed ${fmtAge(obs.time)}`,
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean);
+  // Each fact is its own .fact box, so a long line breaks between facts, never inside one.
+  const facts = details.flatMap((text, i) => [
+    h('span', { class: 'fact' }, i < details.length - 1 ? `${text} ·` : text), ' ']);
 
   const hero = h('div', {},
     h('div', { class: 'hero' },
       obs.icon ? h('img', { src: obs.icon, alt: '' }) : null,
       h('div', {},
         h('div', { class: 'hero-temp' }, tempF != null ? `${Math.round(tempF)}°F` : '—'),
-        h('div', { class: 'hero-text' }, obs.text || feelsLike(obs, tempF)))),
+        h('div', { class: 'hero-text' }, obs.text || feelsLike(obs, tempF))),
+      sunBlock(place, timeZone)),
     h('div', { class: 'source station', title: s.name }, `${s.id} · ${s.name}${s.state ? `, ${s.state}` : ''}`),
-    h('div', { class: 'source' }, details, obs.stale ? h('span', { class: 'badge' }, 'Old report') : null));
+    h('div', { class: 'source' }, ...facts),
+    h('div', { class: 'source' }, `Observed ${fmtAge(obs.time)}`, obs.stale ? h('span', { class: 'badge' }, 'Old report') : null));
 
   const items = [];
   if (obs.dewC != null) items.push(stat('Dew point', fmtTempF(obs.dewC), spread));

@@ -33,6 +33,7 @@ Then open http://localhost:8080 in a browser. Press Ctrl+C in the terminal to st
 | `js/render.js` | Draws data on the page |
 | `js/units.js` | Unit conversions and formatting |
 | `tools/serve.mjs` | Tiny local web server for testing; also answers `/api/position` |
+| `js/sun.js` | Calculates sunrise and sunset from coordinates and date |
 | `tools/metar.mjs` / `js/metar.js` | Airport METARs from aviationweather.gov via the local server (fills NWS office-boundary gaps) |
 | `tools/tempest.mjs` | Reads the home Tempest station using the private `.tempest.json` (never committed) |
 | `js/tempest.js` | Shows the home Tempest readings via the local server |

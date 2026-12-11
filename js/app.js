@@ -74,6 +74,7 @@ function drawCurrent() {
       isGps: state.place?.kind === 'gps',
       place: state.place,
       gps: state.gps,
+      timeZone: state.point?.timeZone,
     });
   }
 }

@@ -99,6 +99,8 @@ a { color: var(--accent); }
 /* On narrow screens (phones), the shortcut buttons show just their icons. */
 @media (max-width: 700px) {
   .btn .label { display: none; }
+  .actions { gap: 4px; }
+  .actions .btn { padding: 7px 8px; } /* leaves more room for the place name */
 }
 
 /* ---------- Location panel ---------- */
@@ -186,16 +188,29 @@ main {
 .card-title { margin: 0 0 12px; font-size: 1rem; color: var(--muted); font-weight: 600; }
 /* ---------- Current conditions ---------- */
 
-.current { display: grid; gap: 18px; }
+/* minmax(0, ...) lets a long station name be cut with "…" instead of stretching the card. */
+.current { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 @media (min-width: 860px) {
   .current.has-data { grid-template-columns: minmax(260px, 1fr) 2fr; align-items: start; }
 }
+/* Wide screens: room for weather picture + temperature + sunrise/sunset side by side. */
+@media (min-width: 1000px) {
+  .current.has-data { grid-template-columns: 404px 1fr; }
+}
 
-.hero { display: flex; align-items: center; gap: 16px; }
+.hero { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
 .hero img { width: 86px; height: 86px; border-radius: 12px; }
 .hero-temp { font-size: 4rem; font-weight: 300; line-height: 1; }
 .hero-text { font-size: 1.15rem; margin-top: 4px; }
+
+/* Sunrise and sunset, to the right of the temperature (drops below it if there is no room). */
+.sun { padding-left: 16px; border-left: 1px solid var(--line); font-size: 0.95rem; }
+.sun-row { display: flex; justify-content: space-between; gap: 12px; }
+.sun-label, .sun-note { color: var(--muted); }
+.sun-time { font-weight: 600; white-space: nowrap; }
+.sun-note { font-size: 0.8rem; margin-top: 2px; white-space: nowrap; }
 .source { margin-top: 4px; font-size: 0.85rem; color: var(--muted); }
+.fact { display: inline-block; } /* wraps as a unit */
 .source.station { margin-top: 12px; color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .badge {
   display: inline-block;
