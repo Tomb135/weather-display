@@ -1,8 +1,8 @@
 // The home Tempest station, as the page sees it.
 //
 // The page never talks to Tempest directly: that would need the private token in browser code.
-// Instead it asks our local server (/api/tempest), which holds the token and passes back only
-// the readings. This returns them in the same shape as nws.getCurrentConditions(), so the
+// Instead it asks /api/tempest (the laptop's local server, or online the Cloudflare Worker for
+// unlocked devices), which holds the token and passes back only the readings. This returns them in the same shape as nws.getCurrentConditions(), so the
 // current-conditions card can show either one.
 
 import { distanceKm, bearingDeg } from './units.js';
@@ -12,10 +12,14 @@ export async function getTempestConditions(from) {
   try {
     res = await fetch('/api/tempest', { cache: 'no-store' });
   } catch {
-    throw new Error('Tempest needs the local server (npm start).');
+    throw new Error('Can’t reach the server for Tempest.');
   }
   const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j.error || 'Tempest is unavailable right now.');
+  if (!res.ok) {
+    const err = new Error(j.error || 'Tempest is unavailable right now.');
+    err.locked = Boolean(j.locked); // online: this device hasn't been unlocked yet
+    throw err;
+  }
 
   const time = new Date(j.time);
   const where = j.lat != null && j.lon != null ? { lat: j.lat, lon: j.lon } : from;

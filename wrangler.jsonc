@@ -1,18 +1,27 @@
 // Cloudflare settings for the online version of the app.
 //
-// Cloudflare reads this file every time we push to GitHub, then publishes the app.
-// For now it only serves the files in public/ (the same files the local server serves).
-// Next step: a small Worker script for /api/tempest, /api/metars and the RV position,
-// which will be added here as "main".
+// Cloudflare reads this file every time we push to GitHub, then publishes the app:
+//   - the files in public/ (the same files the local server serves), and
+//   - worker/index.js, a small server for addresses starting with /api/ (lock, Tempest, airports).
+// Secrets (passphrase, Tempest token and station) are NOT here: they're saved in the
+// Cloudflare dashboard. For testing on the laptop, `npx wrangler dev` reads them from .dev.vars
+// (git-ignored).
 {
   // Must match the Worker's name in the Cloudflare dashboard, or the build fails.
   "name": "weather-display",
+  "main": "worker/index.js",
   // Which version of Cloudflare's Worker behavior we were written against.
   "compatibility_date": "2026-12-11",
   "assets": {
     "directory": "./public",
     // Unknown addresses get public/404.html with a real "404 Not Found",
     // not the main page (which would confuse the app's /api/... requests).
-    "not_found_handling": "404-page"
-  }
+    "not_found_handling": "404-page",
+    // Send /api/... to worker/index.js; everything else is served straight from public/.
+    "run_worker_first": ["/api/*"]
+  },
+  // The weather-display....workers.dev address: on.
+  "workers_dev": true,
+  // Extra test addresses for each version: off (nothing to test there, one less way in).
+  "preview_urls": false
 }

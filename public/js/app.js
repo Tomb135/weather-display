@@ -7,6 +7,7 @@
 import * as store from './locations.js';
 import * as nws from './nws.js';
 import { getTempestConditions } from './tempest.js';
+import { initLock, drawLock } from './lock.js';
 import { searchPlaces } from './geocode.js';
 import { watchPosition } from './gps.js';
 import { distanceKm } from './units.js';
@@ -17,8 +18,8 @@ const TEMPEST_EVERY_MS = 2 * 60 * 1000; // the home station reports every minute
 const FORECAST_EVERY_MS = 30 * 60 * 1000;
 const MOVED_KM = 3.2; // ~2 miles: GPS moves less than this don't trigger a reload
 
-// The home Tempest station. Its readings come through our local server (/api/tempest), which
-// holds the private token. If Tempest can't be reached, Home falls back to NWS weather for the
+// The home Tempest station. Its readings come through /api/tempest (the laptop's local server, or
+// online the Cloudflare Worker, for unlocked devices), which holds the private token. If Tempest can't be reached, Home falls back to NWS weather for the
 // town. Town center only here: never put the actual home address or coordinates in this repo.
 const HOME = {
   name: 'Durango Tempest',
@@ -136,7 +137,9 @@ async function getObservation() {
       place.detail = HOME.detail;
       return obs;
     } catch (err) {
-      place.detail = `Tempest unavailable (${err.message.replace(/\.$/, '')}) · NWS weather for Durango, CO`;
+      place.detail = err.locked
+        ? 'Tempest locked on this device: tap the place name to unlock · NWS weather for Durango, CO'
+        : `Tempest unavailable (${err.message.replace(/\.$/, '')}) · NWS weather for Durango, CO`;
     } finally {
       drawHeader();
     }
@@ -337,6 +340,7 @@ const searchInput = document.getElementById('searchInput');
 
 function openPanel() {
   drawPanel();
+  drawLock();
   panel.hidden = false;
   placeBtn.setAttribute('aria-expanded', 'true');
   searchInput.focus();
@@ -376,6 +380,7 @@ function init() {
   document.getElementById('saveBtn').addEventListener('click', saveCurrentPlace);
   document.getElementById('homeBtn').addEventListener('click', selectHome);
   document.getElementById('hereBtn').addEventListener('click', selectGps);
+  initLock(() => { if (state.point) refreshObs(); }); // unlocking brings Tempest + airport reports
 
   const unitBtn = document.getElementById('unitBtn');
   unitBtn.textContent = state.windUnit;

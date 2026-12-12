@@ -134,6 +134,9 @@ a { color: var(--accent); }
 
 .list { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
 .list:empty { display: none; }
+.lock { margin-top: 8px; }
+.lock-text { margin: 0 0 8px; font-size: 0.9rem; color: var(--muted); }
+.lock-error { margin: 6px 0 0; font-size: 0.85rem; color: var(--warn-text); }
 .list-title { margin: 14px 0 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 
 .row { display: flex; align-items: center; border-radius: 10px; }

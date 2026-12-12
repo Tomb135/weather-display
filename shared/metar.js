@@ -1,0 +1,25 @@
+// Airport weather reports (METARs) from the Aviation Weather Center, aviationweather.gov.
+//
+// Why: NWS only lists stations run by the forecast office that covers a spot, so it can miss a
+// much better airport just across the office boundary (Mesquite, NV → St. George, UT, KSGU).
+// AWC has every METAR in the country, free and without a key, but it doesn't allow web pages
+// to ask it directly (no CORS). So a server asks on the page's behalf: the laptop's local
+// server (tools/metar.mjs) or the Cloudflare Worker (worker/index.js). Both use this code.
+
+const AWC = 'https://aviationweather.gov/api/data/metar';
+const BOX_LAT = 1.2; // ~80 miles north and south
+const BOX_LON = 1.5; // ~80 miles east and west at these latitudes
+
+/** METARs within ~80 miles of a spot, as AWC sends them (JSON). Throws with a reason on failure. */
+export async function fetchMetarsNear(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+    throw new Error('Bad coordinates.');
+  }
+  const bbox = [lat - BOX_LAT, lon - BOX_LON, lat + BOX_LAT, lon + BOX_LON].map((n) => n.toFixed(2)).join(',');
+  const res = await fetch(`${AWC}?bbox=${bbox}&format=json`, {
+    headers: { 'User-Agent': 'weather-display (personal, non-commercial)' },
+  });
+  if (res.status === 204) return [];
+  if (!res.ok) throw new Error(`Aviation Weather Center answered HTTP ${res.status}.`);
+  return res.json();
+}

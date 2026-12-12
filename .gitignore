@@ -2,6 +2,8 @@ node_modules/
 
 # Private settings (Tempest token and station ID). Never commit these.
 .tempest.json
+# Secrets for local Cloudflare testing (npx wrangler dev)
+.dev.vars
 .secrets*
 *.local.json
 .DS_Store

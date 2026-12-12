@@ -26,7 +26,10 @@ Then open http://localhost:8080 in a browser. Press Ctrl+C in the terminal to st
 | `public/` | Everything the browser loads. Only this folder is published online |
 | `public/index.html` | Page skeleton |
 | `public/404.html` | "Not found" page (also stops Cloudflare answering unknown addresses with the main page) |
-| `wrangler.jsonc` | Cloudflare settings: publishes `public/` as the online app |
+| `wrangler.jsonc` | Cloudflare settings: publishes `public/` plus the Worker as the online app |
+| `worker/index.js` | The online server (Cloudflare Worker): passphrase lock, Tempest and airport relays |
+| `shared/tempest.js`, `shared/metar.js` | Tempest and airport-report fetching, used by both the Worker and the local server |
+| `public/js/lock.js` | "This device" box in the menu: unlock/lock (online only) |
 | `public/css/style.css` | Looks (follows the device's light/dark mode) |
 | `public/js/app.js` | The conductor: what's on screen, when to refresh, button wiring |
 | `public/js/nws.js` | All calls to api.weather.gov |
@@ -38,7 +41,7 @@ Then open http://localhost:8080 in a browser. Press Ctrl+C in the terminal to st
 | `tools/serve.mjs` | Tiny local web server for testing; also answers `/api/position` |
 | `public/js/sun.js` | Calculates sunrise and sunset from coordinates and date |
 | `tools/metar.mjs` / `public/js/metar.js` | Airport METARs from aviationweather.gov via the local server (fills NWS office-boundary gaps; if it's unavailable, `public/js/nws.js` finds the airports through NWS) |
-| `tools/tempest.mjs` | Reads the home Tempest station using the private `.tempest.json` (never committed) |
+| `tools/tempest.mjs` | Local server's Tempest reader, using the private `.tempest.json` (never committed) |
 | `public/js/tempest.js` | Shows the home Tempest readings via the local server |
 | `tools/rv-position.mjs` | Reads the RV's position from gpsd on the router or Pi (see `docs/spitz-gps-setup.md`) |
 
