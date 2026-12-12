@@ -21,7 +21,9 @@ import { getRvPosition } from './rv-position.mjs';
 import { getTempest } from './tempest.mjs';
 import { getMetarsNear } from './metar.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// Only the public/ folder is served: the same files Cloudflare publishes. Server code, notes and
+// the private .tempest.json live outside it, so they can never be served by mistake.
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const port = Number(process.env.PORT) || 8080;
 
 const types = {

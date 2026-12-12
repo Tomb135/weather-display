@@ -1,0 +1,18 @@
+// Cloudflare settings for the online version of the app.
+//
+// Cloudflare reads this file every time we push to GitHub, then publishes the app.
+// For now it only serves the files in public/ (the same files the local server serves).
+// Next step: a small Worker script for /api/tempest, /api/metars and the RV position,
+// which will be added here as "main".
+{
+  // Must match the Worker's name in the Cloudflare dashboard, or the build fails.
+  "name": "weather-display",
+  // Which version of Cloudflare's Worker behavior we were written against.
+  "compatibility_date": "2026-12-11",
+  "assets": {
+    "directory": "./public",
+    // Unknown addresses get public/404.html with a real "404 Not Found",
+    // not the main page (which would confuse the app's /api/... requests).
+    "not_found_handling": "404-page"
+  }
+}
