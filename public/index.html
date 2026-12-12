@@ -45,7 +45,9 @@
       <section id="current" class="card current" aria-live="polite"></section>
 
       <section class="card">
-        <h2 class="card-title">Forecast</h2>
+        <!-- Where the forecast comes from. Only NWS for now; if another source is added later
+             (e.g. the Tempest forecast for Home), app.js can change this text by its id. -->
+        <h2 class="card-title">Forecast <span id="forecastSource" class="card-source">by the National Weather Service</span></h2>
         <div id="forecast" class="days"></div>
         <div id="dayDetail" class="day-detail" hidden></div>
       </section>
