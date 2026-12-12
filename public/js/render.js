@@ -287,7 +287,10 @@ export function renderCurrent(obs, grid, { windUnit, isGps, place, gps, timeZone
   // The one exception to "only from the station": the owner wants sky cover here.
   // It's the NWS forecast for this spot and this hour, and it's labeled that way.
   if (grid?.skyCoverPct != null) items.push(stat('Sky cover', `${Math.round(grid.skyCoverPct)}%`, 'NWS forecast for this spot'));
-  if (obs.raw) items.push(h('details', { class: 'metar' }, h('summary', {}, 'Raw METAR'), h('code', {}, obs.raw)));
+  // The card is redrawn often (a phone's GPS sends a new position every second or so), so keep
+  // Raw METAR open if it was open before; otherwise it snaps shut right after you tap it.
+  const wasOpen = Boolean($('current').querySelector('.metar')?.open);
+  if (obs.raw) items.push(h('details', { class: 'metar', open: wasOpen }, h('summary', {}, 'Raw METAR'), h('code', {}, obs.raw)));
 
   const stats = h('div', { class: 'stats' }, items);
 
