@@ -3,7 +3,8 @@
 //
 // These fill a gap: NWS lists only stations from one forecast office, so a spot near an office
 // boundary can miss its best airport (Mesquite, NV misses St. George, UT).
-// Without the local server (e.g. the future hosted version) this quietly returns nothing.
+// Without the local server (e.g. the future hosted version) this returns null and nws.js
+// finds the airports through NWS instead.
 
 import { distanceKm, bearingDeg } from './units.js';
 
@@ -37,17 +38,21 @@ function splitName(full = '') {
   return { name: full, state: '' };
 }
 
-/** Airport reports within ~80 mi of a spot, nearest first. Empty if the local server isn't there. */
+/**
+ * Airport reports within ~80 mi of a spot, nearest first.
+ * Returns null when the feed isn't available (no local server, or aviationweather.gov refused),
+ * so the caller can look for airports another way. An empty list means "none in range".
+ */
 export async function getMetarObservations(lat, lon) {
   let list;
   try {
     const res = await fetch(`/api/metars?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}`, { cache: 'no-store' });
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     list = await res.json();
   } catch {
-    return [];
+    return null;
   }
-  if (!Array.isArray(list)) return [];
+  if (!Array.isArray(list)) return null;
 
   const here = { lat, lon };
   return list

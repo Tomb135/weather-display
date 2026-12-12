@@ -96,11 +96,20 @@ export async function getStation(id) {
   };
 }
 
-/** The nearest few observation stations, closest first. */
-async function getNearbyStations(stationsUrl, lat, lon) {
-  const json = await getJson(stationsUrl);
+const stationListCache = new Map(); // stations don't move, so each list is fetched once per visit
+
+/** Observation stations from an NWS station list, closest to (lat, lon) first. */
+async function getNearbyStations(stationsUrl, lat, lon, limit = 15) {
+  if (!stationListCache.has(stationsUrl)) stationListCache.set(stationsUrl, getJson(stationsUrl));
+  let json;
+  try {
+    json = await stationListCache.get(stationsUrl);
+  } catch (err) {
+    stationListCache.delete(stationsUrl); // don't keep a failure
+    throw err;
+  }
   return json.features
-    .slice(0, 15)
+    .slice(0, limit)
     .map((f) => {
       const [sLon, sLat] = f.geometry.coordinates;
       const id = f.properties.stationIdentifier;
@@ -189,6 +198,38 @@ const STALE_MINUTES = 120; // older than this gets the "Old report" badge
 const LATE_LIMIT_MINUTES = 240; // a close station may run this late before we look farther away
 const ELEVATION_LIMIT_M = 610; // ~2,000 ft: skip stations this much higher or lower, if possible
 const STATIONS_TO_CHECK = 8;
+const FRESH_DETOUR_KM = 16; // ~10 mi: how much farther a fresh report may be to beat an old one
+const AIRPORT_RANGE_KM = 129; // ~80 mi, same reach as the aviationweather.gov search
+const AIRPORTS_TO_CHECK = 6;
+
+/**
+ * Backup for when aviationweather.gov can't be reached: find airports near a spot through NWS.
+ * NWS only lists stations from one forecast office per spot, so we also ask about spots ~60 mi
+ * away in 8 directions; any that fall in a different office bring that office's airports
+ * (that's how St. George, UT shows up for Mesquite, NV). Point lookups and station lists are
+ * cached, so this costs a few requests once per visit, then only the observations.
+ */
+async function getAirportsViaNws(point, lat, lon, skip) {
+  const R = 96; // km, ~60 mi
+  const offsets = [[0, 0], ...[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
+    const r = (deg * Math.PI) / 180;
+    return [(R * Math.cos(r)) / 111, (R * Math.sin(r)) / (111 * Math.cos((lat * Math.PI) / 180))];
+  })];
+  const points = await Promise.allSettled(offsets.map(([dLat, dLon]) =>
+    dLat === 0 && dLon === 0 ? Promise.resolve(point) : getPoint(lat + dLat, lon + dLon)));
+  // One station list per forecast office is enough: we sort by distance from OUR spot anyway.
+  const byOffice = new Map();
+  for (const r of points) if (r.status === 'fulfilled' && !byOffice.has(r.value.office)) byOffice.set(r.value.office, r.value.stationsUrl);
+  const lists = await Promise.allSettled([...byOffice.values()].map((url) => getNearbyStations(url, lat, lon, Infinity)));
+  const seen = new Set(skip);
+  const airports = lists
+    .flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+    .filter((s) => s.type === 'Airport' && s.distKm <= AIRPORT_RANGE_KM && !seen.has(s.id) && seen.add(s.id))
+    .sort((a, b) => a.distKm - b.distKm)
+    .slice(0, AIRPORTS_TO_CHECK);
+  const results = await Promise.allSettled(airports.map(getLatestObservation));
+  return results.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+}
 
 /** Relative humidity from temperature and dew point (Magnus formula), for stations that omit it. */
 function humidityFrom(tC, dC) {
@@ -201,10 +242,12 @@ function humidityFrom(tC, dC) {
  *
  *   1. Gather candidates: the nearest 8 NWS stations, plus airport METARs within ~80 mi from
  *      the Aviation Weather Center (catches airports across forecast-office lines, like KSGU).
+ *      If that feed is unavailable, the same airports come from NWS (getAirportsViaNws).
  *   2. Quality check: temperature, dew point AND wind, reported within 4 hours, and within
  *      ~2,000 ft of the spot's elevation (a mountain station is a poor stand-in for a valley).
  *   3. Use the nearest one that passes. A close station that's 2-4 hours late still wins over a
- *      fresh one far away; it gets the "Old report" badge. Everything shown comes from that one station.
+ *      fresh one far away; it gets the "Old report" badge. But a fresh report (under 2 h) that's
+ *      at most ~10 mi farther beats an old one. Everything shown comes from that one station.
  *   4. If none pass, relax the elevation check, then accept any temperature within 4 hours,
  *      then the newest report of any kind.
  */
@@ -217,7 +260,9 @@ export async function getCurrentConditions(point, lat, lon) {
   const results = await Promise.allSettled(stations.slice(0, STATIONS_TO_CHECK).map(getLatestObservation));
   const nws = results.filter((r) => r.status === 'fulfilled').map((r) => r.value);
   const known = new Set(nws.map((o) => o.station.id));
-  const reports = [...nws, ...metars.filter((o) => !known.has(o.station.id))]
+  // aviationweather.gov unavailable (null)? Find the airports through NWS instead.
+  const airports = metars ?? (await getAirportsViaNws(point, lat, lon, known).catch(() => []));
+  const reports = [...nws, ...airports.filter((o) => !known.has(o.station.id))]
     .sort((a, b) => a.station.distKm - b.station.distKm);
   if (!reports.length) throw new NwsError('No nearby weather station has reported recently.');
 
@@ -226,11 +271,15 @@ export async function getCurrentConditions(point, lat, lon) {
   const complete = (o) => inTime(o) && o.dewC != null && o.windKmh != null;
   const similarHeight = (o) =>
     elevationM == null || o.station.elevationM == null || Math.abs(o.station.elevationM - elevationM) <= ELEVATION_LIMIT_M;
-  const pick =
-    reports.find((o) => complete(o) && similarHeight(o)) ||
-    reports.find(complete) ||
-    reports.find(inTime) ||
-    reports.reduce((a, b) => (b.time > a.time ? b : a));
+  // Strictest test first; the first test any report passes is the one we use.
+  const tests = [(o) => complete(o) && similarHeight(o), complete, inTime];
+  const test = tests.find((t) => reports.some(t));
+  let pick = test ? reports.find(test) : reports.reduce((a, b) => (b.time > a.time ? b : a));
+  // Nearest one is over 2 h old? Take a fresh report instead if it's at most ~10 mi farther.
+  if (test && age(pick) > STALE_MINUTES) {
+    const fresh = reports.find((o) => test(o) && age(o) <= STALE_MINUTES && o.station.distKm <= pick.station.distKm + FRESH_DETOUR_KM);
+    if (fresh) pick = fresh;
+  }
 
   const obs = { ...pick, stale: age(pick) > STALE_MINUTES };
   if (obs.humidity == null && obs.tempC != null && obs.dewC != null) obs.humidity = humidityFrom(obs.tempC, obs.dewC);

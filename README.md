@@ -34,7 +34,7 @@ Then open http://localhost:8080 in a browser. Press Ctrl+C in the terminal to st
 | `js/units.js` | Unit conversions and formatting |
 | `tools/serve.mjs` | Tiny local web server for testing; also answers `/api/position` |
 | `js/sun.js` | Calculates sunrise and sunset from coordinates and date |
-| `tools/metar.mjs` / `js/metar.js` | Airport METARs from aviationweather.gov via the local server (fills NWS office-boundary gaps) |
+| `tools/metar.mjs` / `js/metar.js` | Airport METARs from aviationweather.gov via the local server (fills NWS office-boundary gaps; if it's unavailable, `js/nws.js` finds the airports through NWS) |
 | `tools/tempest.mjs` | Reads the home Tempest station using the private `.tempest.json` (never committed) |
 | `js/tempest.js` | Shows the home Tempest readings via the local server |
 | `tools/rv-position.mjs` | Reads the RV's position from gpsd on the router or Pi (see `docs/spitz-gps-setup.md`) |
