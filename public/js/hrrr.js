@@ -12,7 +12,7 @@ const SERVER = 'https://mesonet.agron.iastate.edu/data/gis/images/4326/hrrr';
 export const GRID = { width: 3050, height: 1340, west: -126, north: 50, step: 0.02 }; // degrees
 const LAST_MINUTE = 18 * 60;
 const RETRY_MS = [800, 2000, 5000];
-const TIMEOUT_MS = 25000;
+const TIMEOUT_MS = 12000; // the server has slow spells: asking again usually works better than waiting
 const AT_ONCE = 4; // it's a university's server: don't ask for everything at the same moment
 
 export const traffic = { bytes: 0 };
@@ -62,11 +62,14 @@ async function download(run, minute, signal) {
   return data;
 }
 
-/** Downloads frames in order, a few at a time. Calls onFrame(frame, data) as each one arrives. */
-export async function downloadAll(run, frames, signal, onFrame) {
+/**
+ * Downloads frames, a few at a time. Calls onFrame(frame, data) as each one arrives.
+ * takeNext(queue) removes and returns the one to fetch next; normally that's simply the first.
+ */
+export async function downloadAll(run, frames, signal, onFrame, takeNext = (queue) => queue.shift()) {
   const queue = [...frames];
   const worker = async () => {
-    for (let f = queue.shift(); f && !signal.aborted; f = queue.shift()) onFrame(f, await download(run, f.minute, signal));
+    for (let f = takeNext(queue); f && !signal.aborted; f = takeNext(queue)) onFrame(f, await download(run, f.minute, signal));
   };
   await Promise.all(Array.from({ length: AT_ONCE }, worker));
 }

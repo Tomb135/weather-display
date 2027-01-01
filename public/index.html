@@ -64,16 +64,22 @@
       </p>
     </footer>
 
-    <!-- Map screen: live radar (js/map.js). Hidden until the Map tab is opened. -->
-    <section id="mapView" class="map-view" aria-label="Radar map" hidden>
+    <!-- Map screen: live radar and forecast (js/map.js). Hidden until the Map tab is opened. -->
+    <section id="mapView" class="map-view" aria-label="Radar and forecast map" hidden>
       <div id="map" class="map"></div>
       <p id="mapMessage" class="map-message" role="status" hidden></p>
       <div class="map-bar">
-        <button id="mapPlay" class="btn primary map-play" type="button" aria-label="Play the past hour">▶</button>
+        <button id="mapPlay" class="btn primary map-play" type="button" aria-label="Play the radar and forecast">▶</button>
         <div class="map-times">
-          <div class="map-clock"><strong id="mapClock">Radar</strong> <span id="mapAgo" class="muted"></span></div>
-          <input id="mapTime" type="range" min="0" max="0" value="0" step="1" aria-label="Radar time" />
-          <div class="map-legend"><span>Light</span><span class="map-colors" aria-hidden="true"></span><span>Heavy</span></div>
+          <div class="map-clock"><span id="mapKind" class="map-kind">Radar</span> <strong id="mapClock"></strong> <span id="mapAgo" class="muted"></span></div>
+          <div class="map-track">
+            <span id="mapNow" class="map-now" title="Now" hidden></span>
+            <input id="mapTime" type="range" min="0" max="0" value="0" step="1" aria-label="Radar and forecast time" />
+          </div>
+          <div class="map-key">
+            <div id="radarKey" class="map-legend"><span>Light</span><span class="map-colors" aria-hidden="true"></span><span>Heavy</span></div>
+            <div id="forecastKey" class="forecast-legend" hidden></div>
+          </div>
         </div>
         <button id="mapCenter" class="btn" type="button" title="Center the map" aria-label="Center the map">⌖</button>
       </div>

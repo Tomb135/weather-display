@@ -130,6 +130,7 @@ export function forecastLayer() {
 
     onAdd(m, context) {
       map = m; gl = context;
+      textures.clear(); // after a graphics hiccup the old ones are gone
       program = gl.createProgram();
       gl.attachShader(program, compile(gl.VERTEX_SHADER, VERTEX));
       gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAGMENT));
@@ -150,6 +151,8 @@ export function forecastLayer() {
         filter(gl.LINEAR);
       });
     },
+
+    onRemove() { map = null; },
 
     has: (key) => textures.has(key) || waiting.has(key),
     setCodes(key, codes) { waiting.set(key, codes); map?.triggerRepaint(); },

@@ -40,7 +40,10 @@ Then open http://localhost:8080 in a browser. Press Ctrl+C in the terminal to st
 | `tools/online.mjs` | Lets the local version share saved locations through the online version |
 | `public/js/gps.js` | "My location" from the device |
 | `public/js/render.js` | Draws data on the page |
-| `public/js/map.js` | Map screen: live NWS radar with a loop of the past hour |
+| `public/js/map.js` | Map screen: one slider from the past hour of NWS radar into the forecast |
+| `public/js/forecast.js` | Which forecast hours there are, and when to fetch them |
+| `public/js/hrrr.js` | Gets the HRRR forecast pictures (Iowa State University) and turns them into numbers |
+| `public/js/forecast-layer.js` | Draws the forecast smoothly on the graphics chip |
 | `public/vendor/maplibre/` | MapLibre, the free map-drawing library (version 6.23.1, copied in unchanged; BSD license) |
 | `public/js/units.js` | Unit conversions and formatting |
 | `tools/serve.mjs` | Tiny local web server for testing; also answers `/api/position` |
