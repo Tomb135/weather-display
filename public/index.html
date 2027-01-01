@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <title>Weather Display</title>
+    <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css" />
     <link rel="stylesheet" href="css/style.css" />
     <!-- type="module" lets the JavaScript files import from each other -->
     <script type="module" src="js/app.js"></script>
@@ -41,7 +42,7 @@
       <div id="lockBox" class="lock" hidden></div>
     </div>
 
-    <main>
+    <main id="weatherView">
       <section id="current" class="card current" aria-live="polite"></section>
 
       <section class="card">
@@ -58,9 +59,31 @@
       <p class="credits">
         Weather: <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> ·
         Place search: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> ·
-        Home station: <a href="https://tempestwx.com/" target="_blank" rel="noopener">Tempest</a>
+        Home station: <a href="https://tempestwx.com/" target="_blank" rel="noopener">Tempest</a> ·
+        Map: <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a>
       </p>
     </footer>
+
+    <!-- Map screen: live radar (js/map.js). Hidden until the Map tab is opened. -->
+    <section id="mapView" class="map-view" aria-label="Radar map" hidden>
+      <div id="map" class="map"></div>
+      <p id="mapMessage" class="map-message" role="status" hidden></p>
+      <div class="map-bar">
+        <button id="mapPlay" class="btn primary map-play" type="button" aria-label="Play the past hour">▶</button>
+        <div class="map-times">
+          <div class="map-clock"><strong id="mapClock">Radar</strong> <span id="mapAgo" class="muted"></span></div>
+          <input id="mapTime" type="range" min="0" max="0" value="0" step="1" aria-label="Radar time" />
+          <div class="map-legend"><span>Light</span><span class="map-colors" aria-hidden="true"></span><span>Heavy</span></div>
+        </div>
+        <button id="mapCenter" class="btn" type="button" title="Center the map" aria-label="Center the map">⌖</button>
+      </div>
+    </section>
+
+    <!-- Switches between the screens -->
+    <nav class="tabs" aria-label="Screens">
+      <button id="tabWeather" class="tab" type="button"><span aria-hidden="true">🌤</span> Weather</button>
+      <button id="tabMap" class="tab" type="button"><span aria-hidden="true">🗺</span> Map</button>
+    </nav>
 
     <div id="toast" class="toast" role="status" hidden></div>
   </body>

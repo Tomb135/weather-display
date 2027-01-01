@@ -33,6 +33,11 @@ A WeatherBug-style display with no ads, for a PC, a laptop, a phone, and an Ouki
 - **RV position (2026-12-08):** the GL-X3000 router runs gpsd on port 2947 (set up per `docs/spitz-gps-setup.md`; community method, may need redoing after firmware updates). `tools/rv-position.mjs` reads gpsd (router 192.168.8.1 first, then the Pi at .50; override with `GPSD_HOSTS`), and `tools/serve.mjs` serves it at `/api/position`. `js/gps.js` picks: accurate device location → RV GPS → rough device guess → last known (localStorage, 7 days). The laptop's Windows location is off, so it relies on the RV GPS. `/api/position` only exists with the local server; the hosted (Cloudflare) version gets it from the router pushing to the Worker. The Pi doesn't run gpsd on the network yet.
 - Owner usually camps in remote spots, often 15–30 mi and thousands of feet from the nearest station. That's fine by them: a quality reading from the nearest town is the goal (they can see the campsite weather outside).
 
+- **Radar map, step 1 (2026-12-31):** Weather | Map tabs at the bottom (`openScreen` in `app.js`, remembered in `wd.screen`), `js/map.js`. MapLibre GL 6.23.1 is vendored in `public/vendor/maplibre/` (from npm; needs WebGL2) and loaded only when the map is first opened. Base map: OpenFreeMap positron/dark, follows light/dark mode. Radar: NWS MRMS WMS, `opengeo.ncep.noaa.gov`, layer `conus_bref_qcd` (quality controlled, every ~2 min, ~2 h kept, CORS `*`; the time list comes from GetCapabilities). Loop: past hour, one picture per 5 min (10 min when `deviceMemory` <= 2), older pictures are loaded only on play/slider. Tiles go through a `radar://` protocol that retries failures. Follows My location until dragged.
+  - Iowa State (IEM) tiles were tried first and dropped: the old host now redirects without CORS, the new one (`iem.weather.im`) gives occasional 502s, and the mosaic shows more false echoes.
+  - Radar colors show intensity only, not rain vs. snow.
+  - Next steps, each needs the owner's go: (2) forecast on the same slider with rain/snow/ice colors (Open-Meteo HRRR/NBM grids via open-meteo/weather-map-layer; speed on tablets untested), (3) warnings and other layers with on/off switches.
+
 ## Observation decisions (2026-12-08)
 - **Aviation mode:** METARs only, from aviationweather.gov (through the relay). Never mixed or estimated.
 - **Recreational mode:** the big number is the **nearest real measurement**, labeled with station ID, type (Airport / RAWS / Local), distance, elevation difference and age. A terrain-adjusted model estimate for the exact spot may be shown smaller and labeled as an estimate.
@@ -50,6 +55,6 @@ A WeatherBug-style display with no ads, for a PC, a laptop, a phone, and an Ouki
 - aviationweather.gov does **not** allow browser requests (no CORS header, tested 2026-12-01), so AWC calls must go through the relay (Worker). Its METAR JSON includes `fltCat`.
 - Aviation map: VFR sectional base map (the FAA ArcGIS `VFR_Sectional` tile service works and allows browser requests; plan a Pi fallback), nearest airports with METAR/TAF, flight-category dots. Dot colors DECIDED (2026-12-01): standard AWC (VFR green, MVFR blue, IFR red, LIFR magenta).
 - Screen layouts (home, forecast, map, aviation, locations, Tempest Home) and the Aviation/Recreational switch.
-- Chart library; radar/precipitation map source.
+- Chart library.
 - Home PC: install Git + GitHub CLI, sign in, clone the repository.
 - Share the home Tempest data with weather networks that give free API access in return (owner is all for it). Check the current terms of Weather Underground, PWSweather/Xweather, CWOP and Windy.

@@ -8,6 +8,7 @@ import * as store from './locations.js';
 import * as nws from './nws.js';
 import { getTempestConditions } from './tempest.js';
 import { initLock, drawLock } from './lock.js';
+import { initMap, showMap, hideMap, updateMap, refreshMap } from './map.js';
 import { searchPlaces } from './geocode.js';
 import { watchPosition } from './gps.js';
 import { distanceKm } from './units.js';
@@ -61,6 +62,23 @@ function drawHeader() {
   // Highlight the shortcut button for what's on screen.
   document.getElementById('homeBtn').classList.toggle('active', state.place?.kind === 'home');
   document.getElementById('hereBtn').classList.toggle('active', state.selection.kind === 'gps');
+  updateMap({ place: state.place, gps: state.gps, timeZone: state.point?.timeZone });
+}
+
+/** Switch between the two screens: 'weather' or 'map'. Remembered, so a kiosk restart comes back to it. */
+function openScreen(name) {
+  const onMap = name === 'map';
+  document.body.classList.toggle('on-map', onMap);
+  document.getElementById('weatherView').hidden = onMap;
+  document.querySelector('footer').hidden = onMap;
+  document.getElementById('mapView').hidden = !onMap;
+  for (const [id, on] of [['tabWeather', !onMap], ['tabMap', onMap]]) {
+    document.getElementById(id).classList.toggle('active', on);
+    document.getElementById(id).setAttribute('aria-current', on ? 'page' : 'false');
+  }
+  writePref('wd.screen', name);
+  if (onMap) showMap();
+  else hideMap();
 }
 function drawPanel() {
   ui.renderLocationList(
@@ -189,6 +207,7 @@ async function refreshForecast() {
 
 /** Runs every minute: refreshes what's due, retries after failures, and updates "x min ago". */
 function tick() {
+  refreshMap(); // does nothing unless the map is on screen
   if (!state.place) return;
   const now = Date.now();
   if (!state.point) {
@@ -392,6 +411,7 @@ function init() {
   });
 
   document.getElementById('refreshBtn').addEventListener('click', () => {
+    refreshMap();
     if (!state.place) return;
     if (!state.point) loadPoint();
     else { refreshObs(); refreshForecast(); }
@@ -410,6 +430,12 @@ function init() {
     ui.renderForecastMessage('');
   }
   drawPanel();
+
+  initMap();
+  document.getElementById('tabWeather').addEventListener('click', () => openScreen('weather'));
+  document.getElementById('tabMap').addEventListener('click', () => openScreen('map'));
+  openScreen(readPref('wd.screen', 'weather'));
+
   watchPosition(onGpsFix, onGpsError);
 }
 

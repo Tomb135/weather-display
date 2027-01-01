@@ -36,6 +36,10 @@
 
 body {
   margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh; /* the visible height, on phones whose address bar comes and goes */
+  display: flex;
+  flex-direction: column;
   background: var(--bg);
   color: var(--text);
   font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -175,6 +179,9 @@ a { color: var(--accent); }
 
 main {
   display: grid;
+  align-content: start;
+  flex: 1 0 auto;
+  width: 100%;
   gap: 16px;
   max-width: 1100px;
   margin: 16px auto;
@@ -282,13 +289,13 @@ main {
 
 /* ---------- Footer and messages ---------- */
 
-footer { max-width: 1100px; margin: 0 auto 24px; padding: 0 16px; font-size: 0.82rem; color: var(--muted); }
+footer { width: 100%; max-width: 1100px; margin: 0 auto 24px; padding: 0 16px; font-size: 0.82rem; color: var(--muted); }
 footer p { margin: 4px 0; }
 
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 20px;
+  bottom: 68px; /* above the tabs */
   z-index: 30;
   transform: translateX(-50%);
   display: flex;
@@ -301,3 +308,47 @@ footer p { margin: 4px 0; }
   box-shadow: var(--shadow);
 }
 .toast .btn.link { color: #8fb8ff; }
+
+/* ---------- Screen tabs (Weather | Map) ---------- */
+
+.tabs {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 16px calc(6px + env(safe-area-inset-bottom));
+  background: var(--card);
+  border-top: 1px solid var(--line);
+}
+.tab { flex: 1; max-width: 200px; padding: 8px 12px; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+.tab:hover { background: var(--accent-soft); }
+.tab.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+/* ---------- Map screen ---------- */
+
+body.on-map { height: 100vh; height: 100dvh; overflow: hidden; } /* the map fills the space between top bar and tabs */
+.map-view { position: relative; flex: 1; min-height: 0; }
+.map { position: absolute; inset: 0; }
+.map-message {
+  position: absolute; top: 48px; left: 50%; transform: translateX(-50%); z-index: 3;
+  margin: 0; padding: 8px 14px; max-width: calc(100% - 120px);
+  background: var(--card); border-radius: 10px; box-shadow: var(--shadow); font-size: 0.9rem;
+}
+.map-bar {
+  position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 3;
+  display: flex; align-items: center; gap: 12px;
+  width: min(560px, calc(100% - 24px)); padding: 10px 14px;
+  background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.map-play { width: 48px; height: 48px; padding: 0; flex-shrink: 0; }
+.map-times { flex: 1; min-width: 0; }
+.map-clock { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mapAgo { font-size: 0.82rem; }
+.map-times input { display: block; width: 100%; margin: 4px 0; accent-color: var(--accent); }
+.map-legend { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; color: var(--muted); }
+/* The radar's own colors, from light (10 dBZ) to extreme (70 dBZ) */
+.map-colors { flex: 1; height: 6px; border-radius: 3px; background: linear-gradient(to right, #4568a6, #60b4d4, #43d67e, #0eb314, #0b840e, #327308, #ffe200, #ffac00, #f80000, #aa0000, #ffeaff, #f960fa, #a400f7); }
+.map-gps { width: 18px; height: 18px; border-radius: 50%; background: #2563d9; border: 3px solid #fff; box-shadow: 0 0 4px rgb(0 0 0 / 0.5); }
+.map-place { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 5px solid #c0352b; box-shadow: 0 0 4px rgb(0 0 0 / 0.5); }

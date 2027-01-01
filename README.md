@@ -37,6 +37,8 @@ Then open http://localhost:8080 in a browser. Press Ctrl+C in the terminal to st
 | `public/js/locations.js` | Saved locations (browser storage for now) |
 | `public/js/gps.js` | "My location" from the device |
 | `public/js/render.js` | Draws data on the page |
+| `public/js/map.js` | Map screen: live NWS radar with a loop of the past hour |
+| `public/vendor/maplibre/` | MapLibre, the free map-drawing library (version 6.23.1, copied in unchanged; BSD license) |
 | `public/js/units.js` | Unit conversions and formatting |
 | `tools/serve.mjs` | Tiny local web server for testing; also answers `/api/position` |
 | `public/js/sun.js` | Calculates sunrise and sunset from coordinates and date |
