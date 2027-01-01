@@ -10,7 +10,9 @@
 // The loop works like a flip book: every time step is its own see-through layer on the map. All
 // are invisible except one, and "playing" just changes which one you see.
 
-const STYLE_URL = { light: 'https://tiles.openfreemap.org/styles/positron', dark: 'https://tiles.openfreemap.org/styles/dark' };
+// Always the light map, also when the device is in dark mode: rain colors are easier to read on it.
+// (The dark one is https://tiles.openfreemap.org/styles/dark)
+const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 const RADAR_SERVER = 'https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows?service=WMS';
 const TIMES_URL = `${RADAR_SERVER}&version=1.3.0&request=GetCapabilities`; // lists the available times
 // MapLibre fills in {bbox-epsg-3857}, the corners of the tile it wants.
@@ -28,7 +30,6 @@ const RETRY_MS = [700, 1500, 3000]; // waits between tries when a picture fails
 const MAX_WAITS = 12; // wait this many turns for a slow picture, then skip it
 
 const $ = (id) => document.getElementById(id);
-const darkMode = window.matchMedia('(prefers-color-scheme: dark)');
 // Older tablets (little memory) get a picture every 10 minutes instead of 5: half the work.
 const frameGapMs = (navigator.deviceMemory || 8) <= 2 ? 2 * STEP_MS : STEP_MS;
 
@@ -53,8 +54,6 @@ export function initMap() {
   $('mapPlay').addEventListener('click', () => (playing ? pause() : play()));
   $('mapTime').addEventListener('input', (e) => { pause(); showFrame(Number(e.target.value)); });
   $('mapCenter').addEventListener('click', () => center(true));
-  // Switching between light and dark needs the other base map: start over with a fresh map.
-  darkMode.addEventListener('change', () => { closeMap(); if (visible) showMap(); });
 }
 
 /** The Map tab was opened. */
@@ -106,7 +105,7 @@ async function openMap() {
   const start = startPlace || view.gps;
   const m = new maplibre.Map({
     container: 'map',
-    style: darkMode.matches ? STYLE_URL.dark : STYLE_URL.light,
+    style: STYLE_URL,
     center: start ? [start.lon, start.lat] : [-98.5, 39.5], // no place yet: the whole country
     zoom: start ? START_ZOOM : 3.3,
     minZoom: 3,
@@ -135,13 +134,6 @@ async function openMap() {
   map = m;
   centeredOn = startPlace; // if a place turned up while loading, drawPlaces() moves there
   message('');
-}
-
-function closeMap() {
-  pause();
-  map?.remove();
-  map = placeMarker = gpsMarker = centeredOn = null;
-  frames = [];
 }
 
 /**
