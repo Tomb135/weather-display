@@ -46,6 +46,7 @@ Then open http://localhost:8080 in a browser. Press Ctrl+C in the terminal to st
 | `public/js/sun.js` | Calculates sunrise and sunset from coordinates and date |
 | `tools/metar.mjs` / `public/js/metar.js` | Airport METARs from aviationweather.gov via the local server (fills NWS office-boundary gaps; if it's unavailable, `public/js/nws.js` finds the airports through NWS) |
 | `tools/tempest.mjs` | Local server's Tempest reader, using the private `.tempest.json` (never committed) |
+| `public/js/taf.js` | Airport forecast (TAF): the station's own, or the nearest airport that has one |
 | `public/js/tempest.js` | Shows the home Tempest readings via the local server |
 | `tools/rv-position.mjs` | Reads the RV's position from gpsd on the router or Pi (see `docs/spitz-gps-setup.md`) |
 

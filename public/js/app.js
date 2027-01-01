@@ -8,6 +8,7 @@ import * as store from './locations.js';
 import * as nws from './nws.js';
 import { getTempestConditions } from './tempest.js';
 import { initLock, drawLock } from './lock.js';
+import { getTaf } from './taf.js';
 import { initMap, showMap, hideMap, updateMap, refreshMap } from './map.js';
 import { searchPlaces } from './geocode.js';
 import { watchPosition } from './gps.js';
@@ -16,6 +17,7 @@ import * as ui from './render.js';
 
 const OBS_EVERY_MS = 10 * 60 * 1000;
 const TEMPEST_EVERY_MS = 2 * 60 * 1000; // the home station reports every minute
+const TAF_EVERY_MS = 9 * 60 * 1000; // TAFs come every 6 h, but can be amended any time
 const FORECAST_EVERY_MS = 30 * 60 * 1000;
 const SHARE_EVERY_MS = 5 * 60 * 1000; // pick up places saved on other devices
 const MOVED_KM = 3.2; // ~2 miles: GPS moves less than this don't trigger a reload
@@ -39,6 +41,8 @@ const state = {
   gpsMessage: '',
   point: null,
   obs: null,
+  taf: null, // airport forecast: the station's own, or the nearest one
+  tafTriedAt: 0,
   grid: null,
   forecast: null,
   obsTriedAt: 0,
@@ -92,6 +96,7 @@ function drawPanel() {
 function drawCurrent() {
   if (state.obs) {
     ui.renderCurrent(state.obs, state.grid, {
+      taf: state.taf,
       windUnit: state.windUnit,
       isGps: state.place?.kind === 'gps',
       place: state.place,
@@ -116,8 +121,8 @@ function drawStatus() {
 
 function showPlace(place) {
   Object.assign(state, {
-    place, point: null, obs: null, grid: null, forecast: null,
-    obsTriedAt: 0, forecastTriedAt: 0, failed: false, openDay: null,
+    place, point: null, obs: null, taf: null, grid: null, forecast: null,
+    obsTriedAt: 0, tafTriedAt: 0, forecastTriedAt: 0, failed: false, openDay: null,
   });
   state.load++;
   drawHeader();
@@ -177,12 +182,32 @@ async function refreshObs() {
     state.obs = obs;
     state.failed = false;
     drawCurrent();
+    refreshTaf();
   } catch (err) {
     if (load !== state.load) return;
     if (state.obs) state.failed = true; // keep showing the last good report
     else ui.renderCurrentMessage(err.message, true);
   }
   drawStatus();
+}
+
+/** The TAF comes after the current conditions: it never holds them up, and it's fine without one. */
+async function refreshTaf() {
+  const station = state.obs.station;
+  const sameStation = state.taf && (!state.taf.own || state.taf.station.id === station.id);
+  const expired = state.taf && state.taf.ends <= new Date();
+  if (Date.now() - state.tafTriedAt < TAF_EVERY_MS && (sameStation || !state.taf) && !expired) return;
+  const load = state.load;
+  state.tafTriedAt = Date.now();
+  try {
+    const taf = await getTaf(state.point, state.place, station);
+    if (load !== state.load) return;
+    state.taf = taf;
+  } catch {
+    if (load !== state.load) return;
+    if (expired || !sameStation) state.taf = null;
+  }
+  drawCurrent();
 }
 
 async function refreshForecast() {
@@ -263,7 +288,7 @@ function selectGps() {
     showPlace(gpsPlace(state.gps));
   } else {
     // No fix yet: clear the previous place's data so nothing stale stays on screen.
-    Object.assign(state, { place: null, point: null, obs: null, grid: null, forecast: null, failed: false });
+    Object.assign(state, { place: null, point: null, obs: null, taf: null, tafTriedAt: 0, grid: null, forecast: null, failed: false });
     state.load++;
     drawHeader();
     drawStatus();

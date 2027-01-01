@@ -26,7 +26,7 @@ export class NwsError extends Error {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Fetch JSON from NWS, retrying once on network hiccups or server errors (NWS has occasional 500s). */
-async function getJson(url, retries = 1) {
+export async function getJson(url, retries = 1) {
   for (let attempt = 0; ; attempt++) {
     let res;
     try {
@@ -203,13 +203,13 @@ const AIRPORT_RANGE_KM = 129; // ~80 mi, same reach as the aviationweather.gov s
 const AIRPORTS_TO_CHECK = 6;
 
 /**
- * Backup for when aviationweather.gov can't be reached: find airports near a spot through NWS.
+ * Airports within ~80 mi of a spot according to NWS, nearest first.
  * NWS only lists stations from one forecast office per spot, so we also ask about spots ~60 mi
  * away in 8 directions; any that fall in a different office bring that office's airports
  * (that's how St. George, UT shows up for Mesquite, NV). Point lookups and station lists are
- * cached, so this costs a few requests once per visit, then only the observations.
+ * cached, so this costs a few requests once per visit.
  */
-async function getAirportsViaNws(point, lat, lon, skip) {
+export async function listAirportsNear(point, lat, lon) {
   const R = 96; // km, ~60 mi
   const offsets = [[0, 0], ...[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
     const r = (deg * Math.PI) / 180;
@@ -221,12 +221,16 @@ async function getAirportsViaNws(point, lat, lon, skip) {
   const byOffice = new Map();
   for (const r of points) if (r.status === 'fulfilled' && !byOffice.has(r.value.office)) byOffice.set(r.value.office, r.value.stationsUrl);
   const lists = await Promise.allSettled([...byOffice.values()].map((url) => getNearbyStations(url, lat, lon, Infinity)));
-  const seen = new Set(skip);
-  const airports = lists
+  const seen = new Set();
+  return lists
     .flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
     .filter((s) => s.type === 'Airport' && s.distKm <= AIRPORT_RANGE_KM && !seen.has(s.id) && seen.add(s.id))
-    .sort((a, b) => a.distKm - b.distKm)
-    .slice(0, AIRPORTS_TO_CHECK);
+    .sort((a, b) => a.distKm - b.distKm);
+}
+
+/** Backup for when aviationweather.gov can't be reached: airport reports through NWS. */
+async function getAirportsViaNws(point, lat, lon, skip) {
+  const airports = (await listAirportsNear(point, lat, lon)).filter((s) => !skip.has(s.id)).slice(0, AIRPORTS_TO_CHECK);
   const results = await Promise.allSettled(airports.map(getLatestObservation));
   return results.filter((r) => r.status === 'fulfilled').map((r) => r.value);
 }

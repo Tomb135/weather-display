@@ -36,6 +36,9 @@ export function fmtAge(date) {
   return rest ? `${hrs} h ${rest} min ago` : `${hrs} h ago`;
 }
 
+/** Zulu (UTC) time the way pilots write it: "0535Z". */
+const zulu = (date) => `${date.toISOString().slice(11, 16).replace(':', '')}Z`;
+
 /** Clock time in the location's own time zone, e.g. "7:45 PM MST". */
 export function fmtTime(date, timeZone) {
   return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone, timeZoneName: 'short' }).format(date);
@@ -232,7 +235,20 @@ function sunBlock(place, timeZone) {
     h('div', { class: 'sun-note' }, `Daylight ${Math.floor(minutes / 60)} h ${minutes % 60} min · ${zone}`));
 }
 
-export function renderCurrent(obs, grid, { windUnit, isGps, place, gps, timeZone }) {
+/** The TAF line: "TAF" for the station on screen, or "TAF · nearest: KEED Needles, 20 mi NW". */
+function tafBlock(taf, timeZone, open) {
+  const s = taf.station;
+  const mi = Math.max(1, Math.round(kmToMiles(s.distKm)));
+  const title = taf.own ? 'TAF' : `TAF · nearest: ${s.id} ${s.name.split(',')[0]}, ${mi} mi ${compass8(s.bearingDeg)}`;
+  const until = new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: 'numeric', timeZone, timeZoneName: 'short' }).format(taf.ends);
+  return h('details', { class: 'metar raw-taf', open },
+    h('summary', {}, title),
+    h('code', {}, taf.text),
+    h('p', { class: 'taf-note' },
+      `${taf.amended ? 'Amended' : 'Issued'} ${fmtTime(taf.issued, timeZone)} · valid until ${until} · times in the TAF are Zulu`));
+}
+
+export function renderCurrent(obs, grid, { taf, windUnit, isGps, place, gps, timeZone }) {
   const s = obs.station;
   const tempF = obs.tempC != null ? cToF(obs.tempC) : null;
   const dewF = obs.dewC != null ? cToF(obs.dewC) : null;
@@ -289,9 +305,10 @@ export function renderCurrent(obs, grid, { windUnit, isGps, place, gps, timeZone
   // It's the NWS forecast for this spot and this hour, and it's labeled that way.
   if (grid?.skyCoverPct != null) items.push(stat('Sky cover', `${Math.round(grid.skyCoverPct)}%`, 'NWS forecast for this spot'));
   // The card is redrawn often (a phone's GPS sends a new position every second or so), so keep
-  // Raw METAR open if it was open before; otherwise it snaps shut right after you tap it.
-  const wasOpen = Boolean($('current').querySelector('.metar')?.open);
-  if (obs.raw) items.push(h('details', { class: 'metar', open: wasOpen }, h('summary', {}, 'Raw METAR'), h('code', {}, obs.raw)));
+  // Raw METAR and TAF open if they were open before; otherwise they snap shut right after a tap.
+  const wasOpen = (name) => Boolean($('current').querySelector(name)?.open);
+  if (obs.raw) items.push(h('details', { class: 'metar raw-metar', open: wasOpen('.raw-metar') }, h('summary', {}, `Raw METAR · ${zulu(obs.time)} (now ${zulu(new Date())})`), h('code', {}, obs.raw)));
+  if (taf) items.push(tafBlock(taf, timeZone, wasOpen('.raw-taf')));
 
   const stats = h('div', { class: 'stats' }, items);
 
