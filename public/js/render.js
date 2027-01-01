@@ -411,11 +411,12 @@ export function renderSearchMessage(text) {
 
 // ---------- Footer and toast ----------
 
-export function renderStatus({ obs, forecast, timeZone, failed }) {
+export function renderStatus({ obs, forecast, timeZone, failed, alertsAt }) {
   const parts = [];
   if (timeZone) parts.push(`Local time ${fmtTime(new Date(), timeZone)}`);
   if (obs) parts.push(`Observation ${fmtTime(obs.time, timeZone)}`);
   if (forecast) parts.push(`Forecast issued ${fmtTime(forecast.issued, timeZone)}`);
+  if (alertsAt) parts.push(`Warnings checked ${fmtTime(new Date(alertsAt), timeZone)}`);
   if (failed) parts.push('⚠ Last refresh failed; showing earlier data');
   $('status').textContent = parts.join(' · ');
 }

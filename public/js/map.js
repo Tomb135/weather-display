@@ -8,6 +8,7 @@
 //   3. Radar pictures from the National Weather Service: all radars combined into one picture of the
 //      country every ~2 minutes (MRMS), with false echoes like birds and hills filtered out.
 //   4. The forecast, hour by hour: see forecast.js. If it can't be reached, the radar works alone.
+//   5. Outlines of urgent warnings: see warning-outlines.js.
 //
 // The loop works like a flip book: every radar time is its own see-through layer on the map. All
 // are invisible except one, and "playing" just changes which one you see. The forecast has a
@@ -15,6 +16,8 @@
 
 import { createForecast } from './forecast.js';
 import { COLORS } from './forecast-layer.js';
+import { createOutlines } from './warning-outlines.js';
+import { createArea, AREA_LAYER } from './alert-area.js';
 
 // Always the light map, also when the device is in dark mode: rain colors are easier to read on it.
 // (The dark one is https://tiles.openfreemap.org/styles/dark)
@@ -60,6 +63,16 @@ const forecast = createForecast({
   onTrouble: () => { if (isForecast(frames[shown])) drawForecast(); },
 });
 const isForecast = (frame) => frame?.kind === 'forecast';
+const area = createArea((label) => {
+  $('mapArea').hidden = !label;
+  if (!label) return;
+  $('mapArea').className = `map-area ${label.level}`;
+  $('mapAreaText').textContent = label.text;
+});
+const outlines = createOutlines({
+  timeZone: () => view.timeZone,
+  onTrouble: (trouble) => { $('mapWarnTrouble').hidden = !trouble; },
+});
 
 // ---------- Called by app.js ----------
 
@@ -67,7 +80,16 @@ export function initMap() {
   $('mapPlay').addEventListener('click', () => (playing ? pause() : play()));
   $('mapTime').addEventListener('input', (e) => { pause(); showFrame(Number(e.target.value)); });
   $('mapCenter').addEventListener('click', () => center(true));
+  $('mapAreaClose').addEventListener('click', () => area.close());
   drawForecastKey();
+}
+
+/** Shade where an alert applies. The Map tab must be open (or opening). */
+export async function showAlertArea(alert) {
+  await showMap();
+  if (!map) return; // showMap() has said why
+  following = false; // look at the area, not at My location; ⌖ goes back
+  await area.show(alert);
 }
 
 /** The Map tab was opened. */
@@ -147,7 +169,10 @@ async function openMap() {
   credits?.classList.remove('maplibregl-compact-show');
   credits?.removeAttribute('open');
   map = m;
-  const addForecast = () => { if (!m.getLayer(forecast.layer.id)) m.addLayer(forecast.layer, firstLabelLayer()); };
+  const townNames = m.getStyle().layers.find((l) => l.type === 'symbol')?.id; // these stay on top
+  area.addTo(m, townNames);
+  outlines.addTo(m, townNames);
+  const addForecast = () => { if (!m.getLayer(forecast.layer.id)) m.addLayer(forecast.layer, AREA_LAYER); };
   addForecast();
   // Phones sometimes reset the graphics chip while the app is in the background. MapLibre restores
   // its own layers after that, but not ours.
@@ -254,6 +279,8 @@ function pickFrames(times) {
 
 async function refreshRadar() {
   const forMap = map;
+  outlines.refresh();
+  area.tidy();
   forecast.check().then(() => { if (visible && frames.length) setFrames(frames.slice(0, live + 1).map((f) => f.time)); });
   let times = [];
   try {
@@ -311,7 +338,7 @@ function addFrame({ kind, time }) {
     type: 'raster',
     source: id,
     paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 0 }, 'raster-fade-duration': 0, 'raster-resampling': 'linear' },
-  }, firstLabelLayer()); // under the town names, so they stay readable
+  }, AREA_LAYER); // under the warnings and town names, so they stay readable
 }
 
 function removeFrame(time) {
@@ -319,8 +346,6 @@ function removeFrame(time) {
   if (map.getLayer(id)) map.removeLayer(id);
   if (map.getSource(id)) map.removeSource(id);
 }
-
-const firstLabelLayer = () => map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
 
 function showFrame(index) {
   if (!map || !frames.length) return;
@@ -341,6 +366,7 @@ function showFrame(index) {
 /** Draws the forecast hour on the slider, or clears the forecast when the slider is on radar. */
 async function drawForecast() {
   const frame = frames[shown];
+  outlines.showAt(isForecast(frame) ? frame.time : null);
   if (!isForecast(frame)) {
     forecast.show(null);
     if (FORECAST_MESSAGES.includes($('mapMessage').textContent)) message('');

@@ -40,6 +40,10 @@ Then open http://localhost:8080 in a browser. Press Ctrl+C in the terminal to st
 | `tools/online.mjs` | Lets the local version share saved locations through the online version |
 | `public/js/gps.js` | "My location" from the device |
 | `public/js/render.js` | Draws data on the page |
+| `public/js/alerts.js` | Gets and sorts the NWS warnings, watches and advisories |
+| `public/js/alerts-view.js` | The warnings banner and the window with the full text |
+| `public/js/warning-outlines.js` | Outlines of urgent warnings on the map |
+| `public/js/alert-area.js` | "Show area on map": shades where one alert applies |
 | `public/js/map.js` | Map screen: one slider from the past hour of NWS radar into the forecast |
 | `public/js/forecast.js` | Which forecast hours there are, and when to fetch them |
 | `public/js/hrrr.js` | Gets the HRRR forecast pictures (Iowa State University) and turns them into numbers |

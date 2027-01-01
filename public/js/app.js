@@ -9,8 +9,10 @@ import * as nws from './nws.js';
 import { getTempestConditions } from './tempest.js';
 import { initLock, drawLock } from './lock.js';
 import { getTaf } from './taf.js';
+import { getAlerts, inEffect } from './alerts.js';
+import { renderAlerts, initAlertWindow } from './alerts-view.js';
 import { rememberWeather, recallWeather } from './lastseen.js';
-import { initMap, showMap, hideMap, updateMap, refreshMap } from './map.js';
+import { initMap, showMap, hideMap, updateMap, refreshMap, showAlertArea } from './map.js';
 import { searchPlaces } from './geocode.js';
 import { watchPosition } from './gps.js';
 import { distanceKm } from './units.js';
@@ -19,6 +21,9 @@ import * as ui from './render.js';
 const OBS_EVERY_MS = 10 * 60 * 1000;
 const TEMPEST_EVERY_MS = 2 * 60 * 1000; // the home station reports every minute
 const TAF_EVERY_MS = 9 * 60 * 1000; // TAFs come every 6 h, but can be amended any time
+const ALERTS_EVERY_MS = 2 * 60 * 1000;
+const ALERTS_SLOW_MS = 3000; // say "Checking…" only if it takes longer than this
+const NEARBY_KM = 16; // while driving, keep showing the alerts of a few miles back until the new ones arrive
 const FORECAST_EVERY_MS = 30 * 60 * 1000;
 const SHARE_EVERY_MS = 5 * 60 * 1000; // pick up places saved on other devices
 const MOVED_KM = 3.2; // ~2 miles: GPS moves less than this don't trigger a reload
@@ -53,6 +58,10 @@ const state = {
   earlier: null, // time of the remembered weather, while that's what the card shows
   pointReused: false,
   failed: false,
+  alerts: [], // warnings, watches and advisories for this place
+  alertsAt: 0, // when they were last checked successfully; 0 = not yet
+  alertsTriedAt: 0,
+  alertsTrouble: '',
   openDay: null,
   sharing: false, // does this device share its saved places? (unlocked)
   sharedAt: 0,
@@ -120,8 +129,11 @@ function drawForecast() {
     drawForecast();
   });
 }
+function drawAlerts() {
+  renderAlerts(state.alerts.filter(inEffect), { timeZone: state.point?.timeZone, windUnit: state.windUnit, trouble: state.alertsTrouble });
+}
 function drawStatus() {
-  ui.renderStatus({ obs: state.obs, forecast: state.forecast, timeZone: state.point?.timeZone, failed: state.failed });
+  ui.renderStatus({ obs: state.obs, forecast: state.forecast, timeZone: state.point?.timeZone, failed: state.failed, alertsAt: state.alertsAt });
 }
 
 // ---------- Loading weather ----------
@@ -129,6 +141,9 @@ function drawStatus() {
 function showPlace(place) {
   // Seen this place a short while ago? Start with that weather, clearly marked, and update it.
   const last = recallWeather(place, MOVED_KM);
+  const drivingOn = place.kind === 'gps' && state.place?.kind === 'gps' && distanceKm(place, state.place) < NEARBY_KM;
+  if (!drivingOn) state.alerts = [];
+  Object.assign(state, { alertsAt: 0, alertsTriedAt: 0, alertsTrouble: '' });
   Object.assign(state, {
     place, point: null, obs: last?.obs ?? null, taf: last?.taf ?? null, grid: last?.grid ?? null, forecast: last?.forecast ?? null,
     obsTriedAt: 0, tafTriedAt: 0, forecastTriedAt: 0, obsAt: 0, forecastAt: 0, failed: false, openDay: null,
@@ -139,6 +154,7 @@ function showPlace(place) {
     if (last.detail) place.detail = last.detail;
   }
   state.load++;
+  refreshAlerts();
   drawHeader();
   drawPanel();
   drawStatus();
@@ -168,6 +184,7 @@ async function loadPoint() {
     const point = await nws.getPoint(place.lat, place.lon);
     if (load !== state.load) return;
     usePoint(point);
+    drawAlerts(); // now in local time
     drawHeader();
     drawPanel();
   } catch (err) {
@@ -197,6 +214,31 @@ async function getObservation() {
     }
   }
   return nws.getCurrentConditions(state.point, place.lat, place.lon);
+}
+
+/** Warnings don't wait for anything else: they only need to know where you are. */
+async function refreshAlerts() {
+  const load = state.load;
+  const { lat, lon } = state.place;
+  state.alertsTriedAt = Date.now();
+  drawAlerts();
+  const slow = setTimeout(() => {
+    if (load !== state.load || state.alertsAt || state.alertsTrouble) return;
+    state.alertsTrouble = 'Checking for weather warnings…';
+    drawAlerts();
+  }, ALERTS_SLOW_MS);
+  try {
+    const alerts = await getAlerts(lat, lon);
+    if (load !== state.load) return;
+    Object.assign(state, { alerts, alertsAt: Date.now(), alertsTrouble: '' });
+  } catch {
+    if (load !== state.load) return;
+    state.alertsTrouble = `Couldn’t check for weather warnings${state.alertsAt ? ` since ${ui.fmtTime(new Date(state.alertsAt), state.point?.timeZone)}` : ''}. Trying again every minute.`;
+  } finally {
+    clearTimeout(slow);
+  }
+  drawAlerts();
+  drawStatus();
 }
 
 async function refreshObs() {
@@ -279,6 +321,8 @@ function tick() {
   if (state.sharing && Date.now() - state.sharedAt > SHARE_EVERY_MS) sharePlaces();
   if (!state.place) return;
   const now = Date.now();
+  if (now - state.alertsTriedAt > (state.alertsTrouble ? 50000 : ALERTS_EVERY_MS - 5000)) refreshAlerts();
+  else drawAlerts(); // some may have just ended
   if (!state.point) {
     if (now - state.obsTriedAt > 60000) { state.obsTriedAt = now; loadPoint(); }
     return;
@@ -328,9 +372,10 @@ function selectGps() {
     showPlace(gpsPlace(state.gps));
   } else {
     // No fix yet: clear the previous place's data so nothing stale stays on screen.
-    Object.assign(state, { place: null, point: null, obs: null, taf: null, tafTriedAt: 0, grid: null, forecast: null, failed: false, earlier: null, obsAt: 0, forecastAt: 0 });
+    Object.assign(state, { place: null, point: null, obs: null, taf: null, tafTriedAt: 0, alerts: [], alertsAt: 0, alertsTrouble: '', grid: null, forecast: null, failed: false, earlier: null, obsAt: 0, forecastAt: 0 });
     state.load++;
     drawHeader();
+    drawAlerts();
     drawStatus();
     ui.renderCurrentMessage(state.gpsMessage || 'Finding your location…', Boolean(state.gpsMessage));
     ui.renderForecastMessage('');
@@ -498,6 +543,10 @@ function init() {
   document.getElementById('saveBtn').addEventListener('click', saveCurrentPlace);
   document.getElementById('homeBtn').addEventListener('click', selectHome);
   document.getElementById('hereBtn').addEventListener('click', selectGps);
+  initAlertWindow((alert) => {
+    if (!document.body.classList.contains('on-map')) openScreen('map');
+    showAlertArea(alert);
+  });
   initLock(() => {
     if (state.point) refreshObs(); // unlocking brings Tempest + airport reports...
     sharePlaces(); // ...and the shared saved places
@@ -511,11 +560,13 @@ function init() {
     writePref('wd.windUnit', state.windUnit);
     unitBtn.textContent = state.windUnit;
     drawCurrent();
+    drawAlerts();
   });
 
   document.getElementById('refreshBtn').addEventListener('click', () => {
     refreshMap();
     if (!state.place) return;
+    refreshAlerts();
     if (!state.point) loadPoint();
     else { refreshObs(); refreshForecast(); }
   });

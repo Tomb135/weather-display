@@ -42,6 +42,9 @@
       <div id="lockBox" class="lock" hidden></div>
     </div>
 
+    <!-- Weather warnings for the place on screen, on both screens (js/alerts-view.js). Hidden when there are none. -->
+    <section id="alerts" class="alerts" aria-label="Weather warnings" aria-live="polite" hidden></section>
+
     <main id="weatherView">
       <section id="current" class="card current" aria-live="polite"></section>
 
@@ -67,6 +70,9 @@
     <!-- Map screen: live radar and forecast (js/map.js). Hidden until the Map tab is opened. -->
     <section id="mapView" class="map-view" aria-label="Radar and forecast map" hidden>
       <div id="map" class="map"></div>
+      <!-- Shown while the area of one alert is shaded -->
+      <div id="mapArea" class="map-area" role="status" hidden><span id="mapAreaText"></span> <button id="mapAreaClose" type="button" aria-label="Hide the area">✕</button></div>
+      <p id="mapWarnTrouble" class="map-warn-trouble" hidden>Couldn’t check for warning outlines</p>
       <p id="mapMessage" class="map-message" role="status" hidden></p>
       <div class="map-bar">
         <button id="mapPlay" class="btn primary map-play" type="button" aria-label="Play the radar and forecast">▶</button>
@@ -90,6 +96,12 @@
       <button id="tabWeather" class="tab" type="button"><span aria-hidden="true">🌤</span> Weather</button>
       <button id="tabMap" class="tab" type="button"><span aria-hidden="true">🗺</span> Map</button>
     </nav>
+
+    <!-- The full text of a warning -->
+    <dialog id="alertDialog" class="alert-dialog" aria-label="Weather warning">
+      <div id="alertText" class="alert-text"></div>
+      <button id="alertClose" class="btn primary" type="button">Close</button>
+    </dialog>
 
     <div id="toast" class="toast" role="status" hidden></div>
   </body>
