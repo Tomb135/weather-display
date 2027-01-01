@@ -44,6 +44,7 @@ Then open http://localhost:8080 in a browser. Press Ctrl+C in the terminal to st
 | `public/js/alerts-view.js` | The warnings banner and the window with the full text |
 | `public/js/warning-outlines.js` | Outlines of urgent warnings on the map |
 | `public/js/alert-area.js` | "Show area on map": shades where one alert applies |
+| `public/js/pollen.js`, `shared/pollen.js`, `tools/pollen.mjs` | One-line juniper pollen forecast (Atmospore, through the server) |
 | `public/js/map.js` | Map screen: one slider from the past hour of NWS radar into the forecast |
 | `public/js/forecast.js` | Which forecast hours there are, and when to fetch them |
 | `public/js/hrrr.js` | Gets the HRRR forecast pictures (Iowa State University) and turns them into numbers |

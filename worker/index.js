@@ -9,6 +9,7 @@
 //   POST /api/lock                   → removes this device's key
 //   GET  /api/tempest                → home Tempest reading            (needs the key)
 //   GET  /api/metars?lat=..&lon=..   → airport reports within ~80 mi    (needs the key)
+//   GET  /api/pollen?lat=..&lon=..   → juniper pollen forecast          (needs the key)
 //   GET  /api/places                 → the shared list of saved places  (needs the key)
 //   POST /api/places   {changes}     → changes the list, returns it     (needs the key)
 //
@@ -16,6 +17,7 @@
 //   UNLOCK_PASSPHRASE    the passphrase you type once per device
 //   TEMPEST_TOKEN        Tempest access token
 //   TEMPEST_STATION_ID   Tempest station number
+//   ATMOSPORE_KEY        Atmospore (pollen) key
 //
 // How the key works: it's "expiry time + signature". The signature is made with the passphrase
 // itself, so nobody can make a key without knowing it, and changing the passphrase makes every
@@ -24,6 +26,7 @@
 
 import { fetchTempest } from '../shared/tempest.js';
 import { fetchMetarsNear } from '../shared/metar.js';
+import { fetchPollen } from '../shared/pollen.js';
 import { applyChanges } from '../shared/places.js';
 
 const COOKIE = 'wd_key';
@@ -47,6 +50,10 @@ export default {
         case '/api/metars':
           if (!(await hasKey(request, env))) return locked();
           return json(await fetchMetarsNear(Number(url.searchParams.get('lat')), Number(url.searchParams.get('lon'))));
+        case '/api/pollen':
+          if (!(await hasKey(request, env))) return locked();
+          if (!env.ATMOSPORE_KEY) return json({ error: 'No Atmospore key saved.' }, 404);
+          return json({ days: await fetchPollen(Number(url.searchParams.get('lat')), Number(url.searchParams.get('lon')), env.ATMOSPORE_KEY.trim()) });
         case '/api/places':
           if (!(await hasKey(request, env))) return locked();
           if (!['GET', 'POST'].includes(request.method)) return json({ error: 'Use GET or POST.' }, 405);

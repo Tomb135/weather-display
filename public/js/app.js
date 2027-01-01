@@ -13,6 +13,7 @@ import { getAlerts, inEffect } from './alerts.js';
 import { renderAlerts, initAlertWindow } from './alerts-view.js';
 import { rememberWeather, recallWeather } from './lastseen.js';
 import { initMap, showMap, hideMap, updateMap, refreshMap, showAlertArea } from './map.js';
+import { updatePollen } from './pollen.js';
 import { searchPlaces } from './geocode.js';
 import { watchPosition } from './gps.js';
 import { distanceKm } from './units.js';
@@ -132,6 +133,10 @@ function drawForecast() {
 function drawAlerts() {
   renderAlerts(state.alerts.filter(inEffect), { timeZone: state.point?.timeZone, windUnit: state.windUnit, trouble: state.alertsTrouble });
 }
+/** The juniper line. Waits for the point, which knows the local time zone. */
+function drawPollen(options) {
+  updatePollen(state.point ? state.place : null, state.point?.timeZone, options);
+}
 function drawStatus() {
   ui.renderStatus({ obs: state.obs, forecast: state.forecast, timeZone: state.point?.timeZone, failed: state.failed, alertsAt: state.alertsAt });
 }
@@ -158,6 +163,7 @@ function showPlace(place) {
   drawHeader();
   drawPanel();
   drawStatus();
+  drawPollen();
   if (state.obs) drawCurrent();
   else ui.renderCurrentMessage('Loading current conditions…');
   if (state.forecast) drawForecast();
@@ -185,6 +191,7 @@ async function loadPoint() {
     if (load !== state.load) return;
     usePoint(point);
     drawAlerts(); // now in local time
+    drawPollen();
     drawHeader();
     drawPanel();
   } catch (err) {
@@ -331,6 +338,7 @@ function tick() {
   if (now - state.obsTriedAt > (state.obs && !state.earlier ? obsEvery : 60000)) refreshObs();
   if (now - state.forecastTriedAt > (state.forecastAt ? FORECAST_EVERY_MS : 60000)) refreshForecast();
   drawCurrent();
+  drawPollen();
   drawStatus();
 }
 
@@ -376,6 +384,7 @@ function selectGps() {
     state.load++;
     drawHeader();
     drawAlerts();
+    drawPollen();
     drawStatus();
     ui.renderCurrentMessage(state.gpsMessage || 'Finding your location…', Boolean(state.gpsMessage));
     ui.renderForecastMessage('');
@@ -549,6 +558,7 @@ function init() {
   });
   initLock(() => {
     if (state.point) refreshObs(); // unlocking brings Tempest + airport reports...
+    drawPollen({ retry: true }); // ...the juniper line...
     sharePlaces(); // ...and the shared saved places
   });
   sharePlaces();

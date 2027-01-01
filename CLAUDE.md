@@ -65,3 +65,9 @@ A WeatherBug-style display with no ads, for a PC, a laptop, a phone, and an Ouki
 - Chart library.
 - Home PC: install Git + GitHub CLI, sign in, clone the repository.
 - Share the home Tempest data with weather networks that give free API access in return (owner is all for it). Check the current terms of Weather Underground, PWSweather/Xweather, CWOP and Windy.
+
+## Juniper pollen (trial, 2027-01)
+- One line under the forecast, kept tiny on purpose. Orange = high, red = very high: the owner's cue to think about allergy medication.
+- Atmospore, species `cypress` (includes juniper). Key: `.atmospore.json` on the laptop, secret `ATMOSPORE_KEY` in Cloudflare. No key or locked device = line hidden; a failure says so.
+- Free plan: 100 requests/day, keep answers 24 h at most, link to atmospore.com required (in the footer).
+- It reads zero in the whole Southwest in early January. Unproven whether it covers Four Corners junipers: compare with Albuquerque's measured counts from February. Fallback: Google Pollen API.

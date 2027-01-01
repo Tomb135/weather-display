@@ -406,3 +406,19 @@ body.on-map { height: 100vh; height: 100dvh; overflow: hidden; } /* the map fill
 .map-colors { flex: 1; height: 6px; border-radius: 3px; background: linear-gradient(to right, #4568a6, #60b4d4, #43d67e, #0eb314, #0b840e, #327308, #ffe200, #ffac00, #f80000, #aa0000, #ffeaff, #f960fa, #a400f7); }
 .map-gps { width: 18px; height: 18px; border-radius: 50%; background: #2563d9; border: 3px solid #fff; box-shadow: 0 0 4px rgb(0 0 0 / 0.5); }
 .map-place { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 5px solid #c0352b; box-shadow: 0 0 4px rgb(0 0 0 / 0.5); }
+
+/* ---------- Juniper pollen line ---------- */
+
+.pollen { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.pollen-days { display: flex; gap: 5px; }
+.pollen-day { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); font-size: 0.75rem; font-weight: 600; color: var(--muted); }
+.pollen-day.low { background: #4caf63; border-color: #4caf63; color: #07210d; }
+.pollen-day.moderate { background: #ffd84d; border-color: #ffd84d; color: #2b2200; }
+.pollen-day.high { background: #f08a1c; border-color: #f08a1c; color: #1d1200; }
+.pollen-day.very-high { background: #c8102e; border-color: #c8102e; color: #fff; }
+@media (max-width: 480px) { /* one line on a phone: the circles say enough */
+  .pollen { font-size: 0.875rem; }
+  .pollen-now { display: none; }
+  .pollen-days { gap: 3px; }
+  .pollen-day { width: 22px; height: 22px; }
+}

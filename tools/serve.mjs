@@ -11,11 +11,13 @@
 //   GET /api/tempest   → the home Tempest station's latest reading (token stays here)
 //   GET /api/metars?lat=..&lon=..  → airport reports within ~80 mi (aviationweather.gov, or the
 //                                    online version if that site turns this computer away)
+//   GET /api/pollen?lat=..&lon=..  → juniper pollen forecast (Atmospore; its key stays here)
 //   /api/places, /api/unlock, /api/lock  → passed on to the online version (shared saved places)
 // A web page can't reach these directly (gpsd isn't on the web; Tempest needs a private token;
 // AWC blocks web pages), so this server asks on its behalf.
 
 import http from 'node:http';
+import { getPollen } from './pollen.mjs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,6 +74,18 @@ http
           // aviationweather.gov often turns this computer away, but not the online version: ask there.
           // (Needs the laptop to be unlocked; if not, the page finds airports through NWS instead.)
           await passToOnline(req, res, `/api/metars?${q}`);
+        }
+        return;
+      }
+
+      if (urlPath === '/api/pollen') {
+        const q = new URL(req.url, 'http://localhost').searchParams;
+        const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+        try {
+          const days = await getPollen(Number(q.get('lat')), Number(q.get('lon')));
+          res.writeHead(days ? 200 : 404, headers).end(JSON.stringify(days ? { days } : { error: 'No Atmospore key saved.' }));
+        } catch (err) {
+          res.writeHead(503, headers).end(JSON.stringify({ error: err.message }));
         }
         return;
       }

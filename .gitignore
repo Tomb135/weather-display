@@ -10,3 +10,4 @@ node_modules/
 *.local.json
 .DS_Store
 Thumbs.db
+.atmospore.json
