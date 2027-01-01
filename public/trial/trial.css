@@ -1,0 +1,9 @@
+/* Only for the trial page; everything else comes from css/style.css. */
+.trial-top { justify-content: space-between; gap: 8px; }
+.trial-top .badge { margin-left: 4px; }
+.trial-tag { padding: 1px 7px; border-radius: 6px; background: var(--warn-bg); color: var(--warn-text); font-size: 0.75rem; font-weight: 600; }
+.trial-legend { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
+.trial-legend i { display: block; height: 6px; border-radius: 3px; }
+.trial-foot { padding: 4px 12px; font-size: 0.72rem; color: var(--muted); text-align: center; }
+.map-clock { white-space: normal; } /* on a phone, "in 8 h" goes to a second line instead of being cut off */
+.map-clock strong, .map-clock #ahead { white-space: nowrap; }
