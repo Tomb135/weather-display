@@ -9,6 +9,8 @@
 //   POST /api/lock                   → removes this device's key
 //   GET  /api/tempest                → home Tempest reading            (needs the key)
 //   GET  /api/metars?lat=..&lon=..   → airport reports within ~80 mi    (needs the key)
+//   GET  /api/places                 → the shared list of saved places  (needs the key)
+//   POST /api/places   {changes}     → changes the list, returns it     (needs the key)
 //
 // Secrets (entered by the owner in the Cloudflare dashboard, never in this code or on GitHub):
 //   UNLOCK_PASSPHRASE    the passphrase you type once per device
@@ -22,6 +24,7 @@
 
 import { fetchTempest } from '../shared/tempest.js';
 import { fetchMetarsNear } from '../shared/metar.js';
+import { applyChanges } from '../shared/places.js';
 
 const COOKIE = 'wd_key';
 const KEY_DAYS = 365;
@@ -44,6 +47,11 @@ export default {
         case '/api/metars':
           if (!(await hasKey(request, env))) return locked();
           return json(await fetchMetarsNear(Number(url.searchParams.get('lat')), Number(url.searchParams.get('lon'))));
+        case '/api/places':
+          if (!(await hasKey(request, env))) return locked();
+          if (!['GET', 'POST'].includes(request.method)) return json({ error: 'Use GET or POST.' }, 405);
+          // There's exactly one list, so one storage object, always called 'main'.
+          return await env.PLACES.get(env.PLACES.idFromName('main')).fetch(request);
         default:
           return json({ error: 'Not found.' }, 404);
       }
@@ -96,6 +104,36 @@ async function sameText(a, b) {
   const enc = new TextEncoder();
   const [ha, hb] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(a)), crypto.subtle.digest('SHA-256', enc.encode(b))]);
   return crypto.subtle.timingSafeEqual(ha, hb);
+}
+
+// ---------- Shared saved places ----------
+
+/**
+ * Keeps the list of saved places. This is a Cloudflare "Durable Object": a tiny program with its
+ * own permanent storage that handles one request at a time, so two devices saving at the same
+ * moment can't overwrite each other. Only the code above can reach it, after checking the key.
+ */
+export class PlacesStore {
+  constructor(state) {
+    this.storage = state.storage;
+  }
+
+  async fetch(request) {
+    let list = (await this.storage.get('places')) || [];
+    if (request.method === 'POST') {
+      const text = await request.text();
+      if (text.length > 200_000) return json({ error: 'Too much data.' }, 413);
+      // Read the list again: another request may have changed it while this one was arriving.
+      list = (await this.storage.get('places')) || [];
+      try {
+        list = applyChanges(list, JSON.parse(text).changes);
+      } catch (err) {
+        return json({ error: err.message }, 400);
+      }
+      await this.storage.put('places', list);
+    }
+    return json({ places: list });
+  }
 }
 
 // ---------- Tempest, cached for a minute ----------

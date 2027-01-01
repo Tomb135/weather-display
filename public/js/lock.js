@@ -1,17 +1,19 @@
 // "This device" box in the menu: unlock or lock this device for the private data.
 //
-// Online, the Cloudflare Worker only hands out Tempest readings, airport reports (and later the
-// RV position and synced places) to devices that were unlocked once with the passphrase. The
+// Online, the Cloudflare Worker only hands out Tempest readings, airport reports and the
+// shared saved places (later also the RV position) to devices that were unlocked once with the passphrase. The
 // Worker then stores a key on the device as a cookie that page scripts can't read, so this file
 // never sees or stores the key: it only asks the Worker "am I unlocked?" (GET /api/unlock).
 //
-// On the laptop's local server there's no lock (it only answers this computer), /api/unlock
-// doesn't exist, and the box stays hidden.
+// On the laptop's local server, Tempest and airports need no lock (it only answers this computer).
+// There, unlocking is only for sharing the saved places; the request is passed on to the online
+// version (tools/online.mjs). If that isn't set up or can't be reached, the box stays hidden.
 
 import { h } from './render.js';
 
 const box = () => document.getElementById('lockBox');
 let onChange = () => {};
+let local = false; // on the laptop's local server?
 
 /** Call once at start-up. changed() runs after unlocking or locking, to reload the data. */
 export function initLock(changed) {
@@ -23,8 +25,9 @@ export async function drawLock() {
   let status;
   try {
     const res = await fetch('/api/unlock', { cache: 'no-store' });
-    if (res.status === 404) return hide(); // local server: no lock here
+    if (!res.ok) return hide(); // local server without a connection to the online version
     status = await res.json();
+    local = Boolean(status.local);
   } catch {
     return hide();
   }
@@ -45,7 +48,9 @@ function show(...children) {
 
 function showUnlocked() {
   show(
-    h('p', { class: 'lock-text' }, '🔓 Unlocked: Tempest and airport reports are on.'),
+    h('p', { class: 'lock-text' }, local
+      ? '🔓 Unlocked: saved places are shared with your other devices.'
+      : '🔓 Unlocked: Tempest, airport reports and shared places are on.'),
     h('button', { class: 'btn', type: 'button', onclick: lock }, 'Lock this device'));
 }
 
@@ -57,7 +62,9 @@ function showLocked(message = '') {
   const button = h('button', { class: 'btn primary', type: 'submit' }, 'Unlock');
   const form = h('form', { class: 'search', onsubmit: (e) => { e.preventDefault(); unlock(input, button); } }, input, button);
   show(
-    h('p', { class: 'lock-text' }, '🔒 Locked: unlock once to get your Tempest and airport reports on this device.'),
+    h('p', { class: 'lock-text' }, local
+      ? '🔒 Locked: unlock once to share your saved places with your other devices.'
+      : '🔒 Locked: unlock once to get your Tempest, airport reports and shared places on this device.'),
     form,
     message ? h('p', { class: 'lock-error', role: 'alert' }, message) : null);
 }

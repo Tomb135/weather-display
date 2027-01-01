@@ -55,6 +55,7 @@ function sourceLabel(gps) {
 
 export function renderHeader(place, gps) {
   $('placeName').textContent = place ? place.name : 'Weather';
+  $('placeName').classList.toggle('saved', place?.kind === 'saved'); // the star comes from style.css
   let sub = '';
   if (place?.kind === 'gps') {
     sub = [place.near ? `Near ${place.near}` : 'Current location', sourceLabel(gps)].filter(Boolean).join(' · ');

@@ -20,6 +20,10 @@
     // Send /api/... to worker/index.js; everything else is served straight from public/.
     "run_worker_first": ["/api/*"]
   },
+  // Storage for the shared saved places (class PlacesStore in worker/index.js). Cloudflare
+  // creates it by itself on the first deploy. Free plan: must be the "sqlite" kind.
+  "durable_objects": { "bindings": [{ "name": "PLACES", "class_name": "PlacesStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PlacesStore"] }],
   // The weather-display....workers.dev address: on.
   "workers_dev": true,
   // Extra test addresses for each version: off (nothing to test there, one less way in).

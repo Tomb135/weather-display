@@ -82,6 +82,7 @@ a { color: var(--accent); }
 .place-btn:hover { background: var(--accent-soft); }
 .place-text { display: flex; flex-direction: column; min-width: 0; }
 .place-name { font-size: 1.25rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.place-name.saved::before { content: '★ '; color: var(--accent); } /* a saved location */
 .place-sub { font-size: 0.85rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chev { color: var(--muted); }
 

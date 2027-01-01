@@ -17,6 +17,7 @@ import * as ui from './render.js';
 const OBS_EVERY_MS = 10 * 60 * 1000;
 const TEMPEST_EVERY_MS = 2 * 60 * 1000; // the home station reports every minute
 const FORECAST_EVERY_MS = 30 * 60 * 1000;
+const SHARE_EVERY_MS = 5 * 60 * 1000; // pick up places saved on other devices
 const MOVED_KM = 3.2; // ~2 miles: GPS moves less than this don't trigger a reload
 
 // The home Tempest station. Its readings come through /api/tempest (the laptop's local server, or
@@ -44,6 +45,8 @@ const state = {
   forecastTriedAt: 0,
   failed: false,
   openDay: null,
+  sharing: false, // does this device share its saved places? (unlocked)
+  sharedAt: 0,
   windUnit: readPref('wd.windUnit', 'mph'),
   load: 0, // bumps for every new place, so a slow answer for an old place gets ignored
 };
@@ -208,6 +211,7 @@ async function refreshForecast() {
 /** Runs every minute: refreshes what's due, retries after failures, and updates "x min ago". */
 function tick() {
   refreshMap(); // does nothing unless the map is on screen
+  if (state.sharing && Date.now() - state.sharedAt > SHARE_EVERY_MS) sharePlaces();
   if (!state.place) return;
   const now = Date.now();
   if (!state.point) {
@@ -292,11 +296,37 @@ function viewResult(result) {
   showPlace({ kind: 'search', name: result.name, detail: result.detail, lat: result.lat, lon: result.lon });
 }
 
+/** Share the saved places with the other devices, then redraw if the list changed. */
+async function sharePlaces() {
+  state.sharedAt = Date.now();
+  const result = await store.syncPlaces();
+  state.sharing = result !== 'locked';
+  if (result !== 'changed') return;
+  const p = state.place;
+  if (p?.kind === 'saved' && !store.getSaved(p.id)) {
+    const same = store.findSavedNear(p.lat, p.lon); // another device had saved the same spot
+    if (same) {
+      Object.assign(p, { id: same.id, name: same.name });
+      state.selection = { kind: 'saved', id: same.id };
+      store.setSelection(state.selection);
+    } else {
+      // Deleted on another device: keep showing its weather, just as an unsaved place.
+      p.kind = 'search';
+      delete p.id;
+      state.selection = { kind: 'search' };
+      store.setSelection({ kind: 'gps' });
+    }
+  }
+  drawHeader();
+  drawPanel();
+}
+
 function saveResult(result) {
   try {
     const entry = store.saveLocation(result);
     ui.toast(`Saved ${entry.name}`);
     selectSaved(entry.id);
+    sharePlaces();
   } catch (err) {
     ui.toast(err.message);
   }
@@ -314,6 +344,7 @@ function saveCurrentPlace() {
     drawHeader();
     drawPanel();
     ui.toast(`Saved ${entry.name}`);
+    sharePlaces();
   } catch (err) {
     ui.toast(err.message);
   }
@@ -322,6 +353,7 @@ function saveCurrentPlace() {
 function deleteSaved(id) {
   const undo = store.deleteLocation(id);
   if (!undo) return;
+  sharePlaces();
   const wasOnScreen = state.place?.kind === 'saved' && state.place.id === id;
   if (wasOnScreen) {
     // Keep showing its weather, just as an unsaved place.
@@ -339,6 +371,7 @@ function deleteSaved(id) {
     label: 'Undo',
     onclick: () => {
       store.undoDelete(undo);
+      sharePlaces();
       const p = state.place;
       if (p?.kind === 'search' && p.lat === undo.entry.lat && p.lon === undo.entry.lon) {
         Object.assign(p, { kind: 'saved', id: undo.entry.id });
@@ -360,6 +393,7 @@ const searchInput = document.getElementById('searchInput');
 function openPanel() {
   drawPanel();
   drawLock();
+  sharePlaces();
   panel.hidden = false;
   placeBtn.setAttribute('aria-expanded', 'true');
   searchInput.focus();
@@ -399,7 +433,11 @@ function init() {
   document.getElementById('saveBtn').addEventListener('click', saveCurrentPlace);
   document.getElementById('homeBtn').addEventListener('click', selectHome);
   document.getElementById('hereBtn').addEventListener('click', selectGps);
-  initLock(() => { if (state.point) refreshObs(); }); // unlocking brings Tempest + airport reports
+  initLock(() => {
+    if (state.point) refreshObs(); // unlocking brings Tempest + airport reports...
+    sharePlaces(); // ...and the shared saved places
+  });
+  sharePlaces();
 
   const unitBtn = document.getElementById('unitBtn');
   unitBtn.textContent = state.windUnit;
@@ -418,7 +456,7 @@ function init() {
   });
 
   setInterval(tick, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); sharePlaces(); } });
 
   if (state.selection.kind === 'saved') {
     selectSaved(state.selection.id);
