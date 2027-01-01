@@ -5,8 +5,8 @@
 // Worker then stores a key on the device as a cookie that page scripts can't read, so this file
 // never sees or stores the key: it only asks the Worker "am I unlocked?" (GET /api/unlock).
 //
-// On the laptop's local server, Tempest and airports need no lock (it only answers this computer).
-// There, unlocking is only for sharing the saved places; the request is passed on to the online
+// On the laptop's local server, Tempest needs no lock (it only answers this computer). There,
+// unlocking is for the shared places and airport reports; those requests are passed on to the online
 // version (tools/online.mjs). If that isn't set up or can't be reached, the box stays hidden.
 
 import { h } from './render.js';
@@ -49,7 +49,7 @@ function show(...children) {
 function showUnlocked() {
   show(
     h('p', { class: 'lock-text' }, local
-      ? '🔓 Unlocked: saved places are shared with your other devices.'
+      ? '🔓 Unlocked: shared places and airport reports are on.'
       : '🔓 Unlocked: Tempest, airport reports and shared places are on.'),
     h('button', { class: 'btn', type: 'button', onclick: lock }, 'Lock this device'));
 }
@@ -63,7 +63,7 @@ function showLocked(message = '') {
   const form = h('form', { class: 'search', onsubmit: (e) => { e.preventDefault(); unlock(input, button); } }, input, button);
   show(
     h('p', { class: 'lock-text' }, local
-      ? '🔒 Locked: unlock once to share your saved places with your other devices.'
+      ? '🔒 Locked: unlock once to share your saved places with your other devices and get airport reports.'
       : '🔒 Locked: unlock once to get your Tempest, airport reports and shared places on this device.'),
     form,
     message ? h('p', { class: 'lock-error', role: 'alert' }, message) : null);

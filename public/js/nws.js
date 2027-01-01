@@ -286,6 +286,12 @@ export async function getCurrentConditions(point, lat, lon) {
   }
 
   const obs = { ...pick, stale: age(pick) > STALE_MINUTES };
+  // NWS often passes on 5-minute airport readings without the original text. If the same airport's
+  // METAR is at hand, show its text, with its own time: the numbers above it may be newer.
+  if (!obs.raw) {
+    const metar = metars?.find((m) => m.station.id === obs.station.id && m.raw);
+    if (metar) Object.assign(obs, { raw: metar.raw, rawTime: metar.time });
+  }
   if (obs.humidity == null && obs.tempC != null && obs.dewC != null) obs.humidity = humidityFrom(obs.tempC, obs.dewC);
   return obs;
 }

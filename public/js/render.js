@@ -242,13 +242,13 @@ function tafBlock(taf, timeZone, open) {
   const title = taf.own ? 'TAF' : `TAF · nearest: ${s.id} ${s.name.split(',')[0]}, ${mi} mi ${compass8(s.bearingDeg)}`;
   const until = new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: 'numeric', timeZone, timeZoneName: 'short' }).format(taf.ends);
   return h('details', { class: 'metar raw-taf', open },
-    h('summary', {}, title),
+    h('summary', {}, `${title} · ${zulu(taf.issued)} (now ${zulu(new Date())})`),
     h('code', {}, taf.text),
     h('p', { class: 'taf-note' },
       `${taf.amended ? 'Amended' : 'Issued'} ${fmtTime(taf.issued, timeZone)} · valid until ${until} · times in the TAF are Zulu`));
 }
 
-export function renderCurrent(obs, grid, { taf, windUnit, isGps, place, gps, timeZone }) {
+export function renderCurrent(obs, grid, { taf, earlier, failed, windUnit, isGps, place, gps, timeZone }) {
   const s = obs.station;
   const tempF = obs.tempC != null ? cToF(obs.tempC) : null;
   const dewF = obs.dewC != null ? cToF(obs.dewC) : null;
@@ -266,6 +266,8 @@ export function renderCurrent(obs, grid, { taf, windUnit, isGps, place, gps, tim
     h('span', { class: 'fact' }, i < details.length - 1 ? `${text} ·` : text), ' ']);
 
   const hero = h('div', {},
+    // Just opened: this is the weather from last time, until the fresh data arrives.
+    earlier ? h('p', { class: 'earlier' }, `Weather from ${fmtAge(earlier)} · ${failed ? 'can’t update right now' : 'updating…'}`) : null,
     h('div', { class: 'hero' },
       obs.icon ? h('img', { src: obs.icon, alt: '' }) : null,
       h('div', {},
@@ -307,7 +309,7 @@ export function renderCurrent(obs, grid, { taf, windUnit, isGps, place, gps, tim
   // The card is redrawn often (a phone's GPS sends a new position every second or so), so keep
   // Raw METAR and TAF open if they were open before; otherwise they snap shut right after a tap.
   const wasOpen = (name) => Boolean($('current').querySelector(name)?.open);
-  if (obs.raw) items.push(h('details', { class: 'metar raw-metar', open: wasOpen('.raw-metar') }, h('summary', {}, `Raw METAR · ${zulu(obs.time)} (now ${zulu(new Date())})`), h('code', {}, obs.raw)));
+  if (obs.raw) items.push(h('details', { class: 'metar raw-metar', open: wasOpen('.raw-metar') }, h('summary', {}, `Raw METAR · ${zulu(obs.rawTime ?? obs.time)} (now ${zulu(new Date())})`), h('code', {}, obs.raw)));
   if (taf) items.push(tafBlock(taf, timeZone, wasOpen('.raw-taf')));
 
   const stats = h('div', { class: 'stats' }, items);

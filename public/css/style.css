@@ -224,6 +224,7 @@ main {
 .source { margin-top: 4px; font-size: 0.85rem; color: var(--muted); }
 .fact { display: inline-block; } /* wraps as a unit */
 .source.station { margin-top: 12px; color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.earlier { margin: 0 0 12px; padding: 6px 12px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-text); font-size: 0.9rem; }
 .badge {
   display: inline-block;
   margin-left: 6px;

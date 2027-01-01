@@ -9,6 +9,7 @@ import * as nws from './nws.js';
 import { getTempestConditions } from './tempest.js';
 import { initLock, drawLock } from './lock.js';
 import { getTaf } from './taf.js';
+import { rememberWeather, recallWeather } from './lastseen.js';
 import { initMap, showMap, hideMap, updateMap, refreshMap } from './map.js';
 import { searchPlaces } from './geocode.js';
 import { watchPosition } from './gps.js';
@@ -47,6 +48,10 @@ const state = {
   forecast: null,
   obsTriedAt: 0,
   forecastTriedAt: 0,
+  obsAt: 0, // when fresh data last arrived; 0 = what's on screen is remembered from before
+  forecastAt: 0,
+  earlier: null, // time of the remembered weather, while that's what the card shows
+  pointReused: false,
   failed: false,
   openDay: null,
   sharing: false, // does this device share its saved places? (unlocked)
@@ -97,6 +102,8 @@ function drawCurrent() {
   if (state.obs) {
     ui.renderCurrent(state.obs, state.grid, {
       taf: state.taf,
+      earlier: state.earlier,
+      failed: state.failed,
       windUnit: state.windUnit,
       isGps: state.place?.kind === 'gps',
       place: state.place,
@@ -120,17 +127,38 @@ function drawStatus() {
 // ---------- Loading weather ----------
 
 function showPlace(place) {
+  // Seen this place a short while ago? Start with that weather, clearly marked, and update it.
+  const last = recallWeather(place, MOVED_KM);
   Object.assign(state, {
-    place, point: null, obs: null, taf: null, grid: null, forecast: null,
-    obsTriedAt: 0, tafTriedAt: 0, forecastTriedAt: 0, failed: false, openDay: null,
+    place, point: null, obs: last?.obs ?? null, taf: last?.taf ?? null, grid: last?.grid ?? null, forecast: last?.forecast ?? null,
+    obsTriedAt: 0, tafTriedAt: 0, forecastTriedAt: 0, obsAt: 0, forecastAt: 0, failed: false, openDay: null,
+    earlier: last?.at ?? null, pointReused: Boolean(last),
   });
+  if (last) {
+    usePoint(last.point);
+    if (last.detail) place.detail = last.detail;
+  }
   state.load++;
   drawHeader();
   drawPanel();
   drawStatus();
-  ui.renderCurrentMessage('Loading current conditions…');
-  ui.renderForecastMessage('Loading forecast…');
-  loadPoint();
+  if (state.obs) drawCurrent();
+  else ui.renderCurrentMessage('Loading current conditions…');
+  if (state.forecast) drawForecast();
+  else ui.renderForecastMessage('Loading forecast…');
+  if (state.point) { refreshObs(); refreshForecast(); }
+  else loadPoint();
+}
+
+function usePoint(point) {
+  const place = state.place;
+  state.point = point;
+  place.near = point.city ? `${point.city}, ${point.state}` : '';
+  if (place.detail === 'Coordinates' && place.near) place.detail = `Coordinates · near ${place.near}`;
+}
+
+function rememberThis() {
+  rememberWeather(state);
 }
 
 async function loadPoint() {
@@ -139,9 +167,7 @@ async function loadPoint() {
   try {
     const point = await nws.getPoint(place.lat, place.lon);
     if (load !== state.load) return;
-    state.point = point;
-    place.near = point.city ? `${point.city}, ${point.state}` : '';
-    if (place.detail === 'Coordinates' && place.near) place.detail = `Coordinates · near ${place.near}`;
+    usePoint(point);
     drawHeader();
     drawPanel();
   } catch (err) {
@@ -180,13 +206,18 @@ async function refreshObs() {
     const obs = await getObservation();
     if (load !== state.load) return;
     state.obs = obs;
+    state.obsAt = Date.now();
+    state.earlier = null;
     state.failed = false;
     drawCurrent();
+    rememberThis();
     refreshTaf();
   } catch (err) {
     if (load !== state.load) return;
-    if (state.obs) state.failed = true; // keep showing the last good report
-    else ui.renderCurrentMessage(err.message, true);
+    if (state.obs) {
+      state.failed = true; // keep showing the last good report
+      drawCurrent();
+    } else ui.renderCurrentMessage(err.message, true);
   }
   drawStatus();
 }
@@ -203,6 +234,7 @@ async function refreshTaf() {
     const taf = await getTaf(state.point, state.place, station);
     if (load !== state.load) return;
     state.taf = taf;
+    rememberThis();
   } catch {
     if (load !== state.load) return;
     if (expired || !sameStation) state.taf = null;
@@ -220,7 +252,14 @@ async function refreshForecast() {
   if (load !== state.load) return;
   if (forecast.status === 'fulfilled') {
     state.forecast = forecast.value;
+    state.forecastAt = Date.now();
+    state.pointReused = false;
     drawForecast();
+  } else if (state.pointReused && forecast.reason.status === 404) {
+    // NWS redrew its map since yesterday: look this spot up again.
+    Object.assign(state, { point: null, pointReused: false });
+    loadPoint();
+    return;
   } else if (state.forecast) {
     state.failed = true;
   } else {
@@ -230,6 +269,7 @@ async function refreshForecast() {
     state.grid = grid.value;
     drawCurrent(); // the grid supplies the elevation label and the forecast sky cover
   }
+  rememberThis();
   drawStatus();
 }
 
@@ -244,8 +284,8 @@ function tick() {
     return;
   }
   const obsEvery = state.obs?.source === 'tempest' ? TEMPEST_EVERY_MS : OBS_EVERY_MS;
-  if (now - state.obsTriedAt > (state.obs ? obsEvery : 60000)) refreshObs();
-  if (now - state.forecastTriedAt > (state.forecast ? FORECAST_EVERY_MS : 60000)) refreshForecast();
+  if (now - state.obsTriedAt > (state.obs && !state.earlier ? obsEvery : 60000)) refreshObs();
+  if (now - state.forecastTriedAt > (state.forecastAt ? FORECAST_EVERY_MS : 60000)) refreshForecast();
   drawCurrent();
   drawStatus();
 }
@@ -288,7 +328,7 @@ function selectGps() {
     showPlace(gpsPlace(state.gps));
   } else {
     // No fix yet: clear the previous place's data so nothing stale stays on screen.
-    Object.assign(state, { place: null, point: null, obs: null, taf: null, tafTriedAt: 0, grid: null, forecast: null, failed: false });
+    Object.assign(state, { place: null, point: null, obs: null, taf: null, tafTriedAt: 0, grid: null, forecast: null, failed: false, earlier: null, obsAt: 0, forecastAt: 0 });
     state.load++;
     drawHeader();
     drawStatus();

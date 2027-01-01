@@ -1,5 +1,6 @@
 // Passes a few requests from the laptop's local server on to the online version, so that
-// http://localhost:8080 shares the same saved places as the phone and tablets.
+// http://localhost:8080 shares the same saved places as the phone and tablets, and gets airport
+// reports even when aviationweather.gov turns this computer away.
 //
 // The online address is private (kept out of GitHub): it's read from .online.json in the project
 // folder, which git ignores:   { "url": "https://....workers.dev" }

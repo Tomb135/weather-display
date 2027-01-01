@@ -9,7 +9,8 @@
 // It also answers one small question the page can't answer itself:
 //   GET /api/position  → where is the RV? (from the router's or Pi's GPS, via gpsd)
 //   GET /api/tempest   → the home Tempest station's latest reading (token stays here)
-//   GET /api/metars?lat=..&lon=..  → airport reports within ~80 mi (aviationweather.gov)
+//   GET /api/metars?lat=..&lon=..  → airport reports within ~80 mi (aviationweather.gov, or the
+//                                    online version if that site turns this computer away)
 //   /api/places, /api/unlock, /api/lock  → passed on to the online version (shared saved places)
 // A web page can't reach these directly (gpsd isn't on the web; Tempest needs a private token;
 // AWC blocks web pages), so this server asks on its behalf.
@@ -67,8 +68,10 @@ http
         try {
           const data = await getMetarsNear(Number(q.get('lat')), Number(q.get('lon')));
           res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(data));
-        } catch (err) {
-          res.writeHead(503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ error: err.message }));
+        } catch {
+          // aviationweather.gov often turns this computer away, but not the online version: ask there.
+          // (Needs the laptop to be unlocked; if not, the page finds airports through NWS instead.)
+          await passToOnline(req, res, `/api/metars?${q}`);
         }
         return;
       }

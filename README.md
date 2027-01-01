@@ -34,6 +34,7 @@ Then open http://localhost:8080 in a browser. Press Ctrl+C in the terminal to st
 | `public/js/app.js` | The conductor: what's on screen, when to refresh, button wiring |
 | `public/js/nws.js` | All calls to api.weather.gov |
 | `public/js/geocode.js` | Place search (Open-Meteo, NWS station IDs, coordinates) |
+| `public/js/lastseen.js` | Remembers the last weather, so the app shows something the moment it opens |
 | `public/js/locations.js` | Saved locations: kept on each device, shared between unlocked devices |
 | `shared/places.js` | Rules for combining the shared list of saved locations |
 | `tools/online.mjs` | Lets the local version share saved locations through the online version |

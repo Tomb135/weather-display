@@ -12,28 +12,45 @@
 const RV_URL = '/api/position';
 const RV_EVERY_MS = 60 * 1000;
 const GOOD_ACCURACY_M = 500;
+const ROUGH_WAIT_MS = 10000;
 const LAST_KEY = 'wd.lastFix.v1';
 const LAST_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 
+/**
+ * Calls onFix(position) whenever a better or newer position is known, starting right away with the
+ * last good one from before, if there is one. onError(text) only if nothing is known at all.
+ */
 export function watchPosition(onFix, onError) {
   let device = null; // { lat, lon, accuracyM, time, source: 'device' }
   let rv = null; // { ..., source: 'rv', sourceName }
   let deviceError = '';
   let rvTried = false;
   let sent = null;
+  const started = Date.now();
+  const isGood = (fix) => fix.accuracyM == null || fix.accuracyM <= GOOD_ACCURACY_M;
 
   const best = () =>
     (device && device.accuracyM <= GOOD_ACCURACY_M && device) || rv || device || null;
 
   function update() {
     const fix = best();
+    // A rough first guess could be miles off. Right after the start, the last good position is the
+    // better bet: give the real GPS a few seconds to answer.
+    if (fix && !isGood(fix) && sent?.source === 'saved' && Date.now() - started < ROUGH_WAIT_MS) return;
     if (fix) {
       sent = fix;
-      if (fix.accuracyM == null || fix.accuracyM <= GOOD_ACCURACY_M) remember(fix);
+      if (isGood(fix)) remember(fix);
       onFix(fix);
     } else if (deviceError && rvTried && !sent) {
       onError(deviceError);
     }
+  }
+
+  // 4: start with the last good position; the sources below replace it as soon as they answer
+  const last = recall();
+  if (last) {
+    sent = last;
+    onFix(last);
   }
 
   // 1 + 3: the device's own location
@@ -84,15 +101,7 @@ export function watchPosition(onFix, onError) {
   pollRv();
   setInterval(pollRv, RV_EVERY_MS);
 
-  // 4: the last good position, used only if nothing else answers within a few seconds
-  setTimeout(() => {
-    if (sent) return;
-    const last = recall();
-    if (last) {
-      sent = last;
-      onFix(last);
-    }
-  }, 4000);
+  setTimeout(update, ROUGH_WAIT_MS); // by now a rough position is better than an old one
 }
 
 function remember(fix) {
