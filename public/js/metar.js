@@ -7,6 +7,7 @@
 // finds the airports through NWS instead.
 
 import { distanceKm, bearingDeg } from './units.js';
+import { sunTimes } from './sun.js';
 
 /**
  * Extra precision hidden in a METAR's remarks:
@@ -30,6 +31,58 @@ export function applyMetarDetail(obs) {
 
 const COVER_RANK = { SKC: 0, CLR: 0, CAVOK: 0, FEW: 1, SCT: 2, BKN: 3, OVC: 4, OVX: 5, VV: 5 };
 const SKY = { SKC: 'Clear', CLR: 'Clear', CAVOK: 'Clear', FEW: 'Mostly clear', SCT: 'Partly cloudy', BKN: 'Mostly cloudy', OVC: 'Overcast', OVX: 'Sky obscured' };
+
+// METAR present-weather codes → plain words. Only the precipitation kinds matter here;
+// fog, mist, haze, smoke and dust are in OBSCURED below.
+const PRECIP = { RA: 'rain', SN: 'snow', DZ: 'drizzle', PL: 'ice pellets', GR: 'hail', GS: 'small hail', SG: 'snow grains', IC: 'ice crystals', UP: 'precipitation' };
+
+/** "-SN" → "Light snow", "+TSRA" → "Heavy thunderstorm, rain", "VCSH" → "Showers nearby". Null if no precipitation. */
+export function decodePrecip(code) {
+  const m = code.match(/^([-+]|VC)?(MI|PR|BC|DR|BL|SH|TS|FZ)?((?:RA|SN|DZ|PL|GR|GS|SG|IC|UP)*)$/);
+  if (!m || (!m[3] && m[2] !== 'SH' && m[2] !== 'TS')) return null;
+  const kinds = (m[3].match(/../g) || []).map((k) => PRECIP[k]);
+  let text = kinds.join(' and ');
+  if (m[2] === 'SH') text = text ? `${text} showers` : 'showers';
+  if (m[2] === 'TS') text = text ? `thunderstorm, ${text}` : 'thunderstorm';
+  if (m[2] === 'FZ') text = `freezing ${text}`;
+  if (m[1] === '-') text = `light ${text}`;
+  if (m[1] === '+') text = `heavy ${text}`;
+  if (m[1] === 'VC') text = `${text} nearby`;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// Weather that makes it hard to see: METAR code → words and NWS picture name.
+const OBSCURED = { FG: ['Fog', 'fog'], BR: ['Mist', 'fog'], HZ: ['Haze', 'haze'], FU: ['Smoke', 'smoke'], DU: ['Dust', 'dust'], SA: ['Blowing sand', 'dust'], DS: ['Dust storm', 'dust'], SS: ['Sandstorm', 'dust'] };
+const SKY_PICTURE = { SKC: 'skc', CLR: 'skc', CAVOK: 'skc', FEW: 'few', SCT: 'sct', BKN: 'bkn', OVC: 'ovc', OVX: 'fog', VV: 'fog' };
+
+/** The NWS picture name for one weather code, or null. Weather "in the vicinity" (VC) isn't here, so it gets none. */
+function precipPicture(code) {
+  if (code.startsWith('VC') || !decodePrecip(code)) return null;
+  if (code.includes('TS')) return 'tsra';
+  if (code.includes('FZ')) return 'fzra';
+  const snow = /SN|SG|IC/.test(code);
+  const rain = /RA|DZ|UP/.test(code);
+  const ice = /PL|GR|GS/.test(code);
+  if (snow) return rain ? 'rain_snow' : ice ? 'snow_sleet' : 'snow';
+  if (ice) return rain ? 'rain_sleet' : 'sleet';
+  return code.includes('SH') ? 'rain_showers' : 'rain';
+}
+
+/**
+ * The words and picture under the temperature. NWS sends these with its own reports; a METAR from
+ * the Aviation Weather Center has neither, so we work them out: precipitation first, then fog,
+ * haze and the like, then the clouds.
+ */
+export function describeMetar(obs, timeZone) {
+  const falling = obs.presentWx.filter((c) => !c.startsWith('VC') && decodePrecip(c));
+  const murk = obs.presentWx.filter((c) => !c.startsWith('VC')).map((c) => OBSCURED[c.slice(-2)]).find(Boolean);
+  const cloudiest = obs.clouds.reduce((most, c) => ((COVER_RANK[c.amount] ?? -1) > (COVER_RANK[most] ?? -1) ? c.amount : most), null);
+  const text = falling.length ? falling.map(decodePrecip).join(', ') : murk?.[0] || obs.text;
+  const picture = falling.length ? precipPicture(falling[0]) : murk?.[1] || SKY_PICTURE[cloudiest];
+  const sun = sunTimes(obs.station.lat, obs.station.lon, timeZone, obs.time);
+  const dayOrNight = sun && (obs.time < sun.rise || obs.time > sun.set) ? 'night' : 'day';
+  return { text, icon: picture ? `https://api.weather.gov/icons/land/${dayOrNight}/${picture}?size=medium` : null };
+}
 
 /** "Saint George Muni, UT, US" → { name: "Saint George Muni", state: "UT" } */
 function splitName(full = '') {
@@ -61,6 +114,8 @@ export async function getMetarObservations(lat, lon) {
       const where = { lat: m.lat, lon: m.lon };
       const { name, state } = splitName(m.name);
       const clouds = (m.clouds || []).map((c) => ({ amount: c.cover, baseFt: Number.isFinite(c.base) ? c.base : null }));
+      // A clear sky comes with no layers at all, only a one-word summary such as "CLR".
+      if (!clouds.length && m.cover in COVER_RANK) clouds.push({ amount: m.cover, baseFt: null });
       // The sky description comes from the cloudiest layer.
       const top = clouds.reduce((most, c) => ((COVER_RANK[c.amount] ?? 0) > (COVER_RANK[most?.amount] ?? -1) ? c : most), null);
       const obs = {

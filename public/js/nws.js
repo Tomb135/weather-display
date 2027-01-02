@@ -11,7 +11,7 @@
 // NWS accepts browser requests without it.
 
 import { distanceKm, bearingDeg, mToFt } from './units.js';
-import { applyMetarDetail, getMetarObservations } from './metar.js';
+import { applyMetarDetail, describeMetar, getMetarObservations } from './metar.js';
 
 const API = 'https://api.weather.gov';
 
@@ -262,7 +262,15 @@ export async function getCurrentConditions(point, lat, lon) {
     getGridElevation(point.gridUrl),
   ]);
   const results = await Promise.allSettled(stations.slice(0, STATIONS_TO_CHECK).map(getLatestObservation));
-  const nws = results.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+  // NWS can run behind, and sometimes drops the gusts or clouds from a METAR. So when the same
+  // airport's METAR is at least as new as the NWS report, and nothing basic is missing, use it.
+  const metarOf = (o) => metars?.find((m) => m.station.id === o.station.id && m.raw);
+  const hasBasics = (o) => o.tempC != null && o.dewC != null && o.windKmh != null;
+  const nws = results.filter((r) => r.status === 'fulfilled').map(({ value: o }) => {
+    const metar = metarOf(o);
+    // Keep the NWS station details (its name for the airport), take everything else from the METAR.
+    return metar && metar.time >= o.time && hasBasics(metar) ? { ...metar, station: o.station } : o;
+  });
   const known = new Set(nws.map((o) => o.station.id));
   // aviationweather.gov unavailable (null)? Find the airports through NWS instead.
   const airports = metars ?? (await getAirportsViaNws(point, lat, lon, known).catch(() => []));
@@ -272,7 +280,7 @@ export async function getCurrentConditions(point, lat, lon) {
 
   const age = (o) => (Date.now() - o.time.getTime()) / 60000;
   const inTime = (o) => age(o) <= LATE_LIMIT_MINUTES && o.tempC != null;
-  const complete = (o) => inTime(o) && o.dewC != null && o.windKmh != null;
+  const complete = (o) => inTime(o) && hasBasics(o);
   const similarHeight = (o) =>
     elevationM == null || o.station.elevationM == null || Math.abs(o.station.elevationM - elevationM) <= ELEVATION_LIMIT_M;
   // Strictest test first; the first test any report passes is the one we use.
@@ -287,11 +295,12 @@ export async function getCurrentConditions(point, lat, lon) {
 
   const obs = { ...pick, stale: age(pick) > STALE_MINUTES };
   // NWS often passes on 5-minute airport readings without the original text. If the same airport's
-  // METAR is at hand, show its text, with its own time: the numbers above it may be newer.
+  // METAR is at hand, show its text, with its own time (the numbers are from the newer reading).
   if (!obs.raw) {
-    const metar = metars?.find((m) => m.station.id === obs.station.id && m.raw);
+    const metar = metarOf(obs);
     if (metar) Object.assign(obs, { raw: metar.raw, rawTime: metar.time });
   }
+  if (obs.source === 'awc') Object.assign(obs, describeMetar(obs, point.timeZone));
   if (obs.humidity == null && obs.tempC != null && obs.dewC != null) obs.humidity = humidityFrom(obs.tempC, obs.dewC);
   return obs;
 }

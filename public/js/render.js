@@ -7,6 +7,7 @@ import {
   cToF, fmtTempF, fmtSpeed, compass, compass8, fmtInt, mToMiles, mmToIn, paToInHg, kmToMiles, distanceKm, bearingDeg,
 } from './units.js';
 import { sunTimes } from './sun.js';
+import { decodePrecip } from './metar.js';
 
 export function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
@@ -96,11 +97,7 @@ function cloudsStat(layers) {
     .filter((l) => l.baseFt != null)
     .map((l) => `${l.amount} ${fmtInt(Math.round(l.baseFt / 100) * 100)}`)
     .join(' · ');
-  const ceiling = layers.find((l) => ['BKN', 'OVC', 'VV'].includes(l.amount) && l.baseFt != null);
-  return {
-    value: list || COVER[layers[0].amount] || layers[0].amount,
-    sub: ceiling ? `Ceiling ${fmtInt(Math.round(ceiling.baseFt / 100) * 100)} ft` : 'No ceiling',
-  };
+  return { value: list || COVER[layers[0].amount] || layers[0].amount };
 }
 
 function windStat(obs, unit) {
@@ -111,27 +108,8 @@ function windStat(obs, unit) {
   const dir = obs.windDir == null ? 'Variable' : `${compass(obs.windDir)} ${String(Math.round(obs.windDir)).padStart(3, '0')}°`;
   return {
     value: `${keep(dir)} ${keep(fmtSpeed(obs.windKmh, unit))}`,
-    sub: obs.gustKmh ? `Gusts ${fmtSpeed(obs.gustKmh, unit)}` : 'No gusts reported',
+    sub: obs.gustKmh ? `Gusts ${fmtSpeed(obs.gustKmh, unit)}` : '',
   };
-}
-
-// METAR present-weather codes → plain words. Only the precipitation kinds matter here;
-// fog, mist and haze already show in the description under the temperature.
-const PRECIP = { RA: 'rain', SN: 'snow', DZ: 'drizzle', PL: 'ice pellets', GR: 'hail', GS: 'small hail', SG: 'snow grains', IC: 'ice crystals', UP: 'precipitation' };
-
-/** "-SN" → "Light snow", "+TSRA" → "Heavy thunderstorm, rain", "VCSH" → "Showers nearby". Null if no precipitation. */
-function decodePrecip(code) {
-  const m = code.match(/^([-+]|VC)?(MI|PR|BC|DR|BL|SH|TS|FZ)?((?:RA|SN|DZ|PL|GR|GS|SG|IC|UP)*)$/);
-  if (!m || (!m[3] && m[2] !== 'SH' && m[2] !== 'TS')) return null;
-  const kinds = (m[3].match(/../g) || []).map((k) => PRECIP[k]);
-  let text = kinds.join(' and ');
-  if (m[2] === 'SH') text = text ? `${text} showers` : 'showers';
-  if (m[2] === 'TS') text = text ? `thunderstorm, ${text}` : 'thunderstorm';
-  if (m[2] === 'FZ') text = `freezing ${text}`;
-  if (m[1] === '-') text = `light ${text}`;
-  if (m[1] === '+') text = `heavy ${text}`;
-  if (m[1] === 'VC') text = `${text} nearby`;
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** The Precipitation box, or null when the station doesn't report precipitation at all. */
@@ -309,7 +287,7 @@ export function renderCurrent(obs, grid, { taf, earlier, failed, windUnit, isGps
   // The card is redrawn often (a phone's GPS sends a new position every second or so), so keep
   // Raw METAR and TAF open if they were open before; otherwise they snap shut right after a tap.
   const wasOpen = (name) => Boolean($('current').querySelector(name)?.open);
-  if (obs.raw) items.push(h('details', { class: 'metar raw-metar', open: wasOpen('.raw-metar') }, h('summary', {}, `Raw METAR · ${zulu(obs.rawTime ?? obs.time)} (now ${zulu(new Date())})`), h('code', {}, obs.raw)));
+  if (obs.raw) items.push(h('details', { class: 'metar raw-metar', open: wasOpen('.raw-metar') }, h('summary', {}, `Raw METAR${obs.rawTime ? ' · earlier report' : ''} · ${zulu(obs.rawTime ?? obs.time)} (now ${zulu(new Date())})`), h('code', {}, obs.raw)));
   if (taf) items.push(tafBlock(taf, timeZone, wasOpen('.raw-taf')));
 
   const stats = h('div', { class: 'stats' }, items);
